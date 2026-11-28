@@ -26,6 +26,7 @@ import { recheckDomains } from "../domains/recheck";
 import { processWebhookDeliveries } from "../webhooks/webhooks";
 import type { TraefikSetup } from "../domains/traefik";
 import type { ZoomDeps } from "../zoom/connection";
+import { runCampaigns } from "../wa-marketing/marketing";
 
 // The job loop: every few seconds (or at once when kicked) it syncs due calendars (Google, Microsoft), settles pending booking payments, then runs due queue rows
 // (email and calendar writes); once an hour it queues plan renewal reminders and purges closed accounts. All of it is safe on several servers at once.
@@ -34,7 +35,7 @@ const HOUR = 3_600_000;
 
 export interface JobRunner { tick(): Promise<void>; stop(): void }
 
-export function startJobRunner(opts: { pool: pg.Pool; mailer: Mailer; baseUrl: string; calendar?: CalendarDeps | null; zoom?: ZoomDeps | null; payments?: PaymentCheckDeps | null; stripe?: StripeDeps | null; domains?: { resolver: Resolver; traefik: TraefikSetup } | null; intervalMs?: number }): JobRunner {
+export function startJobRunner(opts: { pool: pg.Pool; mailer: Mailer; baseUrl: string; calendar?: CalendarDeps | null; zoom?: ZoomDeps | null; payments?: PaymentCheckDeps | null; stripe?: StripeDeps | null; campaigns?: { key: Buffer } | null; domains?: { resolver: Resolver; traefik: TraefikSetup } | null; intervalMs?: number }): JobRunner {
   let busy = false;
   let lastDomains = 0;
   let again = false;
@@ -82,6 +83,8 @@ export function startJobRunner(opts: { pool: pg.Pool; mailer: Mailer; baseUrl: s
         if (opts.payments) await runQuestionJobs({ pool: opts.pool, ...opts.payments }, new Date()).catch((error) => console.error("[jobs] question check failed", error));
         // Digital products (B20): payments to settle, and refunded orders to pay back.
         if (opts.payments) await runProductJobs({ pool: opts.pool, ...opts.payments }, new Date()).catch((error) => console.error("[jobs] product check failed", error));
+        // WhatsApp campaigns (B27): a steady trickle per host from their own number, within the daily cap.
+        if (opts.campaigns) await runCampaigns({ pool: opts.pool, key: opts.campaigns.key, baseUrl: opts.baseUrl }, new Date()).catch((error) => console.error("[jobs] WhatsApp campaigns failed", error));
         if (opts.payments) await recordMissingFees({ pool: opts.pool, ...opts.payments }, new Date()).catch((error) => console.error("[jobs] fee check failed", error));
         // Stripe hosts: payments the webhook hasn't settled, refunds (deposits released above included), package purchases.
         if (opts.stripe) await reconcileStripePayments(opts.stripe, new Date()).catch((error) => console.error("[jobs] Stripe payment check failed", error));
