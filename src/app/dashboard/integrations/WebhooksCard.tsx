@@ -4,8 +4,9 @@ import { Card } from "@/components/ui/Card";
 import { Input, Label } from "@/components/ui/Input";
 import type { HostKey } from "@/lib/i18n/host";
 import { getHostI18n } from "@/lib/i18n/host/server";
-import { endpointKey, listEndpoints, MAX_ENDPOINTS, WEBHOOK_EVENTS, type WebhookEvent } from "@/lib/webhooks/webhooks";
-import { addWebhook, deleteWebhook, pingWebhook } from "./webhook-actions";
+import type { Plan } from "@/lib/billing/plans";
+import { endpointKey, listEndpoints, MAX_ENDPOINTS, MAX_HEADERS, WEBHOOK_EVENTS, type WebhookEvent } from "@/lib/webhooks/webhooks";
+import { addWebhook, deleteWebhook, pingWebhook, setWebhookHeaders } from "./webhook-actions";
 
 const EVENT_LABEL: Record<WebhookEvent, HostKey> = {
   "booking.created": "integrations.whEventCreated",
@@ -24,10 +25,17 @@ const NOTICE: Record<string, { key: HostKey; ok: boolean }> = {
   private_address: { key: "integrations.whPrivate", ok: false },
   no_events: { key: "integrations.whNoEvents", ok: false },
   too_many: { key: "integrations.whTooMany", ok: false },
+  hdr_saved: { key: "byo.hdrSaved", ok: true },
+  hdr_bad_name: { key: "byo.hdrBadName", ok: false },
+  hdr_reserved: { key: "byo.hdrReserved", ok: false },
+  hdr_bad_value: { key: "byo.hdrBadValue", ok: false },
+  hdr_too_many: { key: "byo.hdrTooMany", ok: false },
+  hdr_duplicate: { key: "byo.hdrDuplicate", ok: false },
+  hdr_plan: { key: "byo.hdrPlan", ok: false },
 };
 
 /** Webhooks: the host sends bookings, questions and product sales to their own n8n, Zapier, Make or CRM. */
-export async function WebhooksCard({ pool, hostId, notice }: { pool: pg.Pool | null; hostId: string; notice?: string }) {
+export async function WebhooksCard({ pool, hostId, plan, notice }: { pool: pg.Pool | null; hostId: string; plan: Plan | null; notice?: string }) {
   const { t } = await getHostI18n();
   const ready = pool !== null && Boolean(process.env.TOKEN_ENCRYPTION_KEY);
   const endpoints = ready ? await listEndpoints(pool, hostId) : [];
@@ -38,7 +46,7 @@ export async function WebhooksCard({ pool, hostId, notice }: { pool: pg.Pool | n
     <Card className="mt-6 max-w-2xl" id="webhooks">
       <h2 className="font-semibold text-text">{t("integrations.whTitle")}</h2>
       <p className="mt-1 text-text-muted">{t("integrations.whBody")}</p>
-      {n && <p role={n.ok ? "status" : "alert"} className={`mt-3 ${n.ok ? "text-success" : "text-danger"}`}>{t(n.key, { n: MAX_ENDPOINTS })}</p>}
+      {n && <p role={n.ok ? "status" : "alert"} className={`mt-3 ${n.ok ? "text-success" : "text-danger"}`}>{t(n.key, { n: notice === "hdr_too_many" ? MAX_HEADERS : MAX_ENDPOINTS })}</p>}
       {!ready ? (
         <p className="mt-4 text-sm text-text-muted">{t("integrations.whNotSetUp")}</p>
       ) : (
@@ -58,6 +66,23 @@ export async function WebhooksCard({ pool, hostId, notice }: { pool: pg.Pool | n
                     <summary className="min-h-11 cursor-pointer font-semibold text-accent">{t("integrations.whShowKey")}</summary>
                     <code className="mt-1 block break-all rounded bg-surface px-2 py-1 text-text">{keys[i]}</code>
                     <p className="mt-1 text-text-muted">{t("integrations.whKeyHint")}</p>
+                  </details>
+                  <details className="mt-2 text-sm">
+                    <summary className="min-h-11 cursor-pointer font-semibold text-accent">{t("byo.hdrSummary", { n: e.headerNames.length })}</summary>
+                    {e.headerNames.length > 0 && <p className="mt-1 break-all text-text">{t("byo.hdrSet", { names: e.headerNames.join(", ") })}</p>}
+                    {plan !== null && plan !== "free" ? (
+                      <form action={setWebhookHeaders} className="mt-2 grid gap-2">
+                        <input type="hidden" name="id" value={e.id} />
+                        <p className="text-text-muted">{t("byo.hdrHelp")}</p>
+                        {Array.from({ length: MAX_HEADERS }, (_, h) => (
+                          <div key={h} className="grid gap-2 sm:grid-cols-2">
+                            <div><Label htmlFor={`h${h + 1}name-${e.id}`}>{t("byo.hdrName", { n: h + 1 })}</Label><Input id={`h${h + 1}name-${e.id}`} name={`h${h + 1}name`} maxLength={64} autoComplete="off" defaultValue={e.headerNames[h] ?? ""} /></div>
+                            <div><Label htmlFor={`h${h + 1}value-${e.id}`}>{t("byo.hdrValue", { n: h + 1 })}</Label><Input id={`h${h + 1}value-${e.id}`} name={`h${h + 1}value`} type="password" maxLength={1000} autoComplete="off" /></div>
+                          </div>
+                        ))}
+                        <div><Button type="submit" variant="secondary">{t("byo.hdrSave")}</Button></div>
+                      </form>
+                    ) : <p className="mt-1 text-text-muted">{t("byo.hdrPlan")}</p>}
                   </details>
                   <div className="mt-3 flex flex-wrap gap-3">
                     <form action={pingWebhook}><input type="hidden" name="id" value={e.id} /><Button type="submit" variant="secondary">{t("integrations.whTest")}</Button></form>

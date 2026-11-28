@@ -6,7 +6,8 @@ import { authEnabled } from "@/lib/auth/auth";
 import { requireOwnAccount } from "@/lib/auth/session";
 import { getPool } from "@/lib/data/pg-store";
 import { isNamedError } from "@/lib/data/types";
-import { addEndpoint, deleteEndpoint, queuePing, WEBHOOK_EVENTS } from "@/lib/webhooks/webhooks";
+import { addEndpoint, deleteEndpoint, MAX_HEADERS, queuePing, setEndpointHeaders, WEBHOOK_EVENTS } from "@/lib/webhooks/webhooks";
+import { hostPlan } from "@/lib/billing/account";
 import { kickJobs } from "@/lib/jobs/kick";
 
 const PAGE = "/dashboard/integrations";
@@ -44,4 +45,25 @@ export async function pingWebhook(form: FormData): Promise<void> {
     if (!isNamedError(error, "NotFoundError")) throw error;
   }
   done("ping");
+}
+
+/**
+ * B28: replaces one of the host's webhooks' custom headers (paid plans). Values are sealed and never shown again, so the
+ * form sends every header the host wants to keep; a blank row drops one.
+ */
+export async function setWebhookHeaders(form: FormData): Promise<void> {
+  const user = await requireOwnAccount();
+  if (!authEnabled()) redirect(PAGE);
+  const pool = getPool(process.env.DATABASE_URL as string);
+  if ((await hostPlan(pool, user.id)) === "free") done("hdr_plan");
+  const headers = Array.from({ length: MAX_HEADERS }, (_, i) => ({ name: String(form.get(`h${i + 1}name`) ?? ""), value: String(form.get(`h${i + 1}value`) ?? "") }));
+  let result = "hdr_saved";
+  try {
+    const r = await setEndpointHeaders(pool, user.id, String(form.get("id") ?? ""), headers);
+    if (!r.ok) result = `hdr_${r.error}`;
+  } catch (error) {
+    if (!isNamedError(error, "NotFoundError")) throw error;
+    result = "deleted";
+  }
+  done(result);
 }

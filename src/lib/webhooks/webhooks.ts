@@ -24,7 +24,59 @@ export const TIMEOUT_MS = 10_000;
 const BATCH = 20;
 const LEASE_MINUTES = 2;
 
-export interface WebhookEndpoint { id: string; url: string; events: WebhookEvent[]; active: boolean; lastStatus: number | null; lastError: string | null; lastDeliveryAt: Date | null; createdAt: Date }
+export interface WebhookEndpoint { id: string; url: string; events: WebhookEvent[]; active: boolean; lastStatus: number | null; lastError: string | null; lastDeliveryAt: Date | null; createdAt: Date; headerNames: string[] }
+
+/** B28: custom headers per endpoint, so a host can point a webhook at any API that wants an auth header. */
+export const MAX_HEADERS = 3;
+const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
+const BAD_VALUE = /[\r\n\0]/;
+/** Headers we set ourselves (or that would break the request); a custom header can't replace them. */
+export const RESERVED_HEADERS = new Set(["content-type", "content-length", "user-agent", "host", "connection", "transfer-encoding", "expect", "hourhand-signature", "hourhand-event", "hourhand-delivery"]);
+export interface CustomHeader { name: string; value: string }
+export type HeaderProblem = "bad_name" | "reserved" | "bad_value" | "too_many" | "duplicate";
+const headersAad = (endpointId: string) => `webhook_headers:${endpointId}`;
+
+/** Checks a list of custom headers, ignoring blank rows. Values are sent as typed, so no line breaks. */
+export function checkHeaders(list: CustomHeader[]): { ok: true; headers: CustomHeader[] } | { ok: false; error: HeaderProblem } {
+  const headers = list.map((h) => ({ name: h.name.trim(), value: h.value.trim() })).filter((h) => h.name || h.value);
+  if (headers.length > MAX_HEADERS) return { ok: false, error: "too_many" };
+  const seen = new Set<string>();
+  for (const h of headers) {
+    if (!HEADER_NAME.test(h.name)) return { ok: false, error: "bad_name" };
+    const lower = h.name.toLowerCase();
+    if (RESERVED_HEADERS.has(lower)) return { ok: false, error: "reserved" };
+    if (seen.has(lower)) return { ok: false, error: "duplicate" };
+    seen.add(lower);
+    if (!h.value || h.value.length > 1000 || BAD_VALUE.test(h.value)) return { ok: false, error: "bad_value" };
+  }
+  return { ok: true, headers };
+}
+
+/**
+ * Replaces an endpoint's custom headers (an empty list removes them), for the host who owns it only. Values are sealed
+ * and never shown again; only the names are kept in the clear, to list them.
+ */
+export async function setEndpointHeaders(db: Db, hostId: string, endpointId: string, list: CustomHeader[], key = tokenKey()): Promise<{ ok: true } | { ok: false; error: HeaderProblem }> {
+  if (!UUID.test(hostId) || !UUID.test(endpointId)) throw new NotFoundError("Webhook");
+  const checked = checkHeaders(list);
+  if (!checked.ok) return checked;
+  const sealed = checked.headers.length ? seal(key, checked.headers, headersAad(endpointId)) : null;
+  const { rowCount } = await db.query(
+    "update webhook_endpoints set headers_sealed = $3, header_names = $4 where id = $1 and user_id = $2",
+    [endpointId, hostId, sealed, checked.headers.map((h) => h.name)]);
+  if (!rowCount) throw new NotFoundError("Webhook");
+  return { ok: true };
+}
+
+/** The custom headers to send, as one object. Reserved names are dropped again here, whatever is stored. */
+function customHeaders(key: Buffer, sealed: Buffer | null, endpointId: string): Record<string, string> {
+  if (!sealed) return {};
+  const out: Record<string, string> = {};
+  for (const h of unseal<CustomHeader[]>(key, sealed, headersAad(endpointId))) {
+    if (HEADER_NAME.test(h.name) && !RESERVED_HEADERS.has(h.name.toLowerCase()) && !BAD_VALUE.test(h.value)) out[h.name] = h.value;
+  }
+  return out;
+}
 
 const aad = (endpointId: string) => `webhook:${endpointId}`;
 
@@ -37,8 +89,8 @@ export function signature(key: string, body: string, at: Date): string {
 export async function listEndpoints(db: Db, hostId: string): Promise<WebhookEndpoint[]> {
   if (!UUID.test(hostId)) return [];
   const { rows } = await db.query(
-    "select id, url, events, active, last_status, last_error, last_delivery_at, created_at from webhook_endpoints where user_id = $1 order by created_at", [hostId]);
-  return rows.map((r) => ({ id: r.id, url: r.url, events: r.events, active: r.active, lastStatus: r.last_status, lastError: r.last_error, lastDeliveryAt: r.last_delivery_at, createdAt: r.created_at }));
+    "select id, url, events, active, last_status, last_error, last_delivery_at, created_at, header_names from webhook_endpoints where user_id = $1 order by created_at", [hostId]);
+  return rows.map((r) => ({ id: r.id, url: r.url, events: r.events, active: r.active, lastStatus: r.last_status, lastError: r.last_error, lastDeliveryAt: r.last_delivery_at, createdAt: r.created_at, headerNames: r.header_names ?? [] }));
 }
 
 /** The signing key, for the host who owns the endpoint only. */
@@ -133,7 +185,7 @@ export async function processWebhookDeliveries(pool: pg.Pool, now: Date, send: S
      returning d.id, d.endpoint_id, d.event, d.payload, d.attempts`, [now]);
   const result = { sent: 0, failed: 0, retrying: 0 };
   for (const d of rows) {
-    const { rows: [e] } = await pool.query("select url, secret_sealed, active from webhook_endpoints where id = $1", [d.endpoint_id]);
+    const { rows: [e] } = await pool.query("select url, secret_sealed, headers_sealed, active from webhook_endpoints where id = $1", [d.endpoint_id]);
     if (!e || !e.active) {
       await pool.query("update webhook_deliveries set status = 'failed', last_error = 'webhook removed or switched off' where id = $1", [d.id]);
       result.failed++;
@@ -142,6 +194,7 @@ export async function processWebhookDeliveries(pool: pg.Pool, now: Date, send: S
     const body = JSON.stringify(d.payload);
     const at = new Date();
     const r = await send(e.url, body, {
+      ...customHeaders(key, e.headers_sealed, d.endpoint_id),
       "Hourhand-Signature": signature(unseal<string>(key, e.secret_sealed, aad(d.endpoint_id)), body, at),
       "Hourhand-Event": d.event, "Hourhand-Delivery": d.id,
     });

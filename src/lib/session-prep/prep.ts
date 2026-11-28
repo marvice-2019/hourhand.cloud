@@ -5,6 +5,7 @@ import { LIMITS } from "../billing/plans";
 import { latestAnswers } from "../client-file";
 import type { BookingWithInvitee } from "../data/types";
 import { createPgStore } from "../data/pg-store";
+import { anthropicWithKey, loadHostKey, OPENAI_CHAT_URL, recordKeyError } from "./host-key";
 
 // Session prep: before each session, a short brief for the host from what the client told them when booking and how
 // their sessions have gone. Off until the host turns it on (paid plans). Sent to Anthropic's Claude API, so only what
@@ -103,7 +104,8 @@ export interface PrepClient { messages: { create(params: Anthropic.MessageCreate
 
 export type BriefResult =
   | { status: "ready"; text: string; inputTokens: number; outputTokens: number }
-  | { status: "failed"; reason: string };
+  /** keyProblem: the provider refused the host's own key, or its account is out of credit (B28). */
+  | { status: "failed"; reason: string; keyProblem?: "refused" | "quota" };
 
 /** One brief from Claude. A refusal or an empty answer is a failed brief, never shown as if it were one. */
 export async function writeBrief(client: PrepClient, p: PrepInput, now: Date): Promise<BriefResult> {
@@ -122,9 +124,49 @@ export async function writeBrief(client: PrepClient, p: PrepInput, now: Date): P
   } catch (error) {
     // Rate limits and outages are retried on a later tick (the row isn't written); bad requests are recorded.
     if (error instanceof Anthropic.RateLimitError || error instanceof Anthropic.InternalServerError || error instanceof Anthropic.APIConnectionError) throw error;
-    if (error instanceof Anthropic.APIError) return { status: "failed", reason: `API ${error.status ?? "error"}` };
+    if (error instanceof Anthropic.APIError) {
+      const keyProblem = error.status === 401 || error.status === 403 ? "refused" as const : undefined;
+      return { status: "failed", reason: `API ${error.status ?? "error"}`, ...(keyProblem ? { keyProblem } : {}) };
+    }
     throw error;
   }
+}
+
+/**
+ * B28: one brief through OpenAI's chat completions, on the host's own key and chosen model, with the same prompt and
+ * the same facts as a Claude brief. A refused key or an account out of credit is a failed brief the host is told about;
+ * a rate limit, an outage or a network failure throws, so the booking is tried again on a later tick. Errors never
+ * carry the key.
+ */
+export async function writeBriefOpenAI(apiKey: string, model: string, p: PrepInput, now: Date, fetchFn: typeof fetch = fetch): Promise<BriefResult> {
+  let res: Response;
+  try {
+    res = await fetchFn(OPENAI_CHAT_URL, {
+      method: "POST",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify({ model, max_completion_tokens: 1024, messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: promptFor(p, now) }] }),
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch {
+    throw new Error("OpenAI unreachable");
+  }
+  if (res.status === 401 || res.status === 403) return { status: "failed", reason: "API 401", keyProblem: "refused" };
+  if (res.status === 429) {
+    const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
+    if (body?.error?.code === "insufficient_quota") return { status: "failed", reason: "out of credit", keyProblem: "quota" };
+    throw new Error("OpenAI rate limit");
+  }
+  if (res.status >= 500) throw new Error(`OpenAI ${res.status}`);
+  if (!res.ok) return { status: "failed", reason: `API ${res.status}` };
+  const body = (await res.json().catch(() => null)) as {
+    choices?: { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  } | null;
+  const choice = body?.choices?.[0];
+  if (choice?.finish_reason === "content_filter" || choice?.message?.refusal) return { status: "failed", reason: "declined by the model" };
+  const text = (choice?.message?.content ?? "").trim();
+  if (!text) return { status: "failed", reason: "empty reply" };
+  return { status: "ready", text: text.slice(0, 1200), inputTokens: body?.usage?.prompt_tokens ?? 0, outputTokens: body?.usage?.completion_tokens ?? 0 };
 }
 
 export interface PrepSettings { enabled: boolean; enabledAt: Date | null }
@@ -158,24 +200,37 @@ export async function briefFor(db: Db, hostId: string, bookingId: string): Promi
  * up to each host's monthly cap. One row per booking whatever happens (ready, skipped or failed), so a booking is
  * never sent twice; a rate limit or outage leaves no row and is tried again next tick. Returns how many rows it wrote.
  */
-export async function prepareDueBriefs(pool: pg.Pool, client: PrepClient, now: Date): Promise<number> {
+export interface PrepOptions {
+  /** TOKEN_ENCRYPTION_KEY, to unseal hosts' own AI keys (B28). Without it, hosts with their own key get no briefs. */
+  sealKey?: Buffer | null;
+  fetchFn?: typeof fetch;
+  /** The SDK client on a host's own Anthropic key; tests pass a fake. */
+  anthropicFor?: (apiKey: string) => PrepClient;
+}
+
+export async function prepareDueBriefs(pool: pg.Pool, client: PrepClient | null, now: Date, opts: PrepOptions = {}): Promise<number> {
+  // A host with their own key always uses it (and never Hourhand's); the others need Hourhand's key on this server.
+  const sealKey = opts.sealKey ?? null;
+  if (!client && !sealKey) return 0;
   const { rows: due } = await pool.query(
-    `select b.id, b.host_id from bookings b join session_prep_settings s on s.user_id = b.host_id and s.enabled
+    `select b.id, b.host_id, exists (select 1 from host_ai_keys k where k.host_id = b.host_id) as own_key
+       from bookings b join session_prep_settings s on s.user_id = b.host_id and s.enabled
        join users u on u.id = b.host_id and u.deleted_at is null
      where b.status = 'confirmed' and b.start_at > $1 and b.start_at <= $2
        and not exists (select 1 from session_briefs x where x.booking_id = b.id)
        and not exists (select 1 from bookings o where o.class_key is not null and o.class_key = b.class_key and o.id <> b.id)
-     order by b.start_at limit $3`, [now, new Date(now.getTime() + PREP_WINDOW_HOURS * HOUR), PER_TICK]);
+       and (case when exists (select 1 from host_ai_keys k where k.host_id = b.host_id) then $4::boolean else $5::boolean end)
+     order by b.start_at limit $3`, [now, new Date(now.getTime() + PREP_WINDOW_HOURS * HOUR), PER_TICK, sealKey !== null, client !== null]);
   if (due.length === 0) return 0;
   const store = createPgStore(pool);
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   let written = 0;
   for (const d of due) {
-    const record = async (status: "ready" | "skipped" | "failed", fields: { text?: string; reason?: string; inputTokens?: number; outputTokens?: number } = {}) => {
+    const record = async (status: "ready" | "skipped" | "failed", fields: { text?: string; reason?: string; inputTokens?: number; outputTokens?: number; model?: string } = {}) => {
       const { rowCount } = await pool.query(
         `insert into session_briefs (booking_id, host_id, status, brief, reason, model, input_tokens, output_tokens, created_at)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (booking_id) do nothing`,
-        [d.id, d.host_id, status, fields.text ?? null, fields.reason ?? null, status === "ready" ? PREP_MODEL : null, fields.inputTokens ?? null, fields.outputTokens ?? null, now]);
+        [d.id, d.host_id, status, fields.text ?? null, fields.reason ?? null, status === "ready" ? fields.model ?? PREP_MODEL : null, fields.inputTokens ?? null, fields.outputTokens ?? null, now]);
       written += rowCount ?? 0;
     };
     if (!LIMITS[await hostPlan(pool, d.host_id)].sessionPrep) { await record("skipped", { reason: "not on a paid plan" }); continue; }
@@ -187,8 +242,26 @@ export async function prepareDueBriefs(pool: pg.Pool, client: PrepClient, now: D
     if (!booking || !eventType) continue;
     const input = prepInput(booking, all, eventType.name);
     if (!input) { await record("skipped", { reason: "nothing to go on yet" }); continue; }
-    const result = await writeBrief(client, input, now);
-    if (result.status === "ready") await record("ready", { text: result.text, inputTokens: result.inputTokens, outputTokens: result.outputTokens });
+    let result: BriefResult;
+    let model = PREP_MODEL;
+    if (d.own_key) {
+      const own = sealKey ? await loadHostKey(pool, sealKey, d.host_id) : null;
+      if (!own) continue;
+      if (own.provider === "openai") {
+        if (!own.model) { await record("skipped", { reason: "no OpenAI model chosen" }); continue; }
+        model = own.model;
+        result = await writeBriefOpenAI(own.apiKey, own.model, input, now, opts.fetchFn ?? fetch);
+      } else {
+        result = await writeBrief((opts.anthropicFor ?? anthropicWithKey)(own.apiKey), input, now);
+      }
+      // The host sees why their key failed; the next working brief clears it.
+      if (result.status === "ready") await recordKeyError(pool, d.host_id, null);
+      else if (result.keyProblem) await recordKeyError(pool, d.host_id, result.keyProblem);
+    } else {
+      if (!client) continue;
+      result = await writeBrief(client, input, now);
+    }
+    if (result.status === "ready") await record("ready", { text: result.text, inputTokens: result.inputTokens, outputTokens: result.outputTokens, model });
     else await record("failed", { reason: result.reason });
   }
   return written;

@@ -57,6 +57,6 @@ export function startJobsFromEnv(env: Record<string, string | undefined> = proce
   }
   const traefik = traefikFromEnv(env);
   if (!traefik.ok) console.info(`[jobs] ${traefik.reason} Hosts see that on the Custom domain page.`);
-  shared.__hourhandJobs = startJobRunner({ pool, mailer, baseUrl, calendar, zoom, payments, stripe, campaigns, domains: { resolver: systemResolver(), traefik } });
+  shared.__hourhandJobs = startJobRunner({ pool, mailer, baseUrl, calendar, zoom, payments, stripe, campaigns, sealKey: campaigns?.key ?? null, domains: { resolver: systemResolver(), traefik } });
   console.info(`[jobs] runner started (${env.RESEND_API_KEY ? "Resend" : "log only"}, calendars ${calendar ? `${Object.keys(calendar.providers).join(" + ")} on${calendar.providers.google ? `, Google ${calendar.pushAddress ? "instant" : "polling"}` : ""}` : "off"}, booking payments ${payments ? "on" : "off"}, phone alerts ${pushConfig(env) ? "on" : "off"}, Zoom ${zoom ? "on" : "off"}, Stripe ${stripe ? "on" : "off"})`);
 }
