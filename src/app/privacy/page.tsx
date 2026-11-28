@@ -43,6 +43,9 @@ export default function PrivacyPage() {
             If you connect Google Calendar: the list of your calendars, and the times you are busy on the calendars you choose to check. We read when you are busy, not what your meetings are about.
           </li>
           <li>The calendar events Hourhand creates for your bookings, so we can move or delete them when a booking changes.</li>
+          <li>
+            If you connect Zoom: your Zoom user id and email, and the access key Zoom gives us, sealed with AES-256-GCM encryption. We use them only to create, move and delete the Zoom meetings for your bookings, and keep each meeting&apos;s id and join link with its booking. We never read your other meetings, recordings or chats. When you disconnect Zoom in Hourhand, or remove Hourhand from your Zoom account, we delete the key and your Zoom ids straight away (<Link className={a} href="/zoom">how to connect and remove Zoom</Link>).
+          </li>
           <li>If you take payments at booking: your own Razorpay key pair, which we seal with AES-256-GCM encryption before storing it, or the id of your Stripe account with its country, currency and setup status (an id, not a password or key).</li>
           <li>Your plan and billing status (which plan, when it renews, whether a payment went through). Card and UPI details stay with Razorpay; we never see them.</li>
           <li>The settings you choose: event types, availability, your booking link and time zone.</li>
@@ -90,6 +93,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Google</strong> provides sign-in with Google, Google Calendar and Google Meet.
+          </li>
+          <li>
+            <strong>Zoom</strong> creates the Zoom meetings for bookings, only once a host connects their Zoom account.
           </li>
           <li>
             <strong>Razorpay</strong> takes payment for Hourhand plans. For booking payments, the guest pays into the host&apos;s own Razorpay account, or, for hosts outside India, the host&apos;s own Stripe account through <strong>Stripe</strong>, which then holds the guest&apos;s card details and sends their receipt.
