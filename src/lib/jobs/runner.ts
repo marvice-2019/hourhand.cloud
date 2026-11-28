@@ -35,7 +35,7 @@ const HOUR = 3_600_000;
 
 export interface JobRunner { tick(): Promise<void>; stop(): void }
 
-export function startJobRunner(opts: { pool: pg.Pool; mailer: Mailer; baseUrl: string; calendar?: CalendarDeps | null; zoom?: ZoomDeps | null; payments?: PaymentCheckDeps | null; stripe?: StripeDeps | null; campaigns?: { key: Buffer } | null; domains?: { resolver: Resolver; traefik: TraefikSetup } | null; intervalMs?: number }): JobRunner {
+export function startJobRunner(opts: { pool: pg.Pool; mailer: Mailer; baseUrl: string; calendar?: CalendarDeps | null; zoom?: ZoomDeps | null; payments?: PaymentCheckDeps | null; stripe?: StripeDeps | null; campaigns?: { key: Buffer } | null; sealKey?: Buffer | null; domains?: { resolver: Resolver; traefik: TraefikSetup } | null; intervalMs?: number }): JobRunner {
   let busy = false;
   let lastDomains = 0;
   let again = false;
@@ -101,8 +101,8 @@ export function startJobRunner(opts: { pool: pg.Pool; mailer: Mailer; baseUrl: s
         }
         // Meeting polls past their deadline close (releasing their held times) and their hosts are emailed to pick a time.
         await closeDuePolls(opts.pool, new Date()).catch((error) => console.error("[jobs] closing polls failed", error));
-        // Session prep briefs for sessions in the next day, when this server has a Claude API key. A failure stops nothing.
-        if (prepClient) await prepareDueBriefs(opts.pool, prepClient, new Date()).catch((error) => console.error("[jobs] session prep failed", error));
+        // Session prep briefs for sessions in the next day, on Hourhand's Claude key or the host's own (B28). A failure stops nothing.
+        if (prepClient || opts.sealKey) await prepareDueBriefs(opts.pool, prepClient, new Date(), { sealKey: opts.sealKey ?? null }).catch((error) => console.error("[jobs] session prep failed", error instanceof Error ? error.message : "unknown error"));
         // A full batch means more may be due: keep going until a batch comes back short.
         for (;;) {
           const r = await processDueNotifications(opts.pool, opts.mailer, { baseUrl: opts.baseUrl, calendar: opts.calendar, zoom: opts.zoom, whatsapp: whatsappConfig(), sms: smsConfig(), push: pushDeps() });
