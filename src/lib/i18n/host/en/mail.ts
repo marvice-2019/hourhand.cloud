@@ -172,4 +172,13 @@ export const mail = {
   "mail.iProductSale": "{buyer} bought one of your products. They have their download link.",
   "mail.rProduct": "Product",
   "mail.rBuyer": "Buyer",
+  "mail.subjIntReq": "Update on your custom integration request",
+  "mail.hIntReq": "Your integration request was updated",
+  "mail.iIntReqNew": "Your request is back with our team. We'll review it and send you a quote.",
+  "mail.iIntReqQuoted": "Our team reviewed your request and has a quote for you. Nothing is charged until you accept it.",
+  "mail.iIntReqAccepted": "You accepted the quote, and our team has started on your integration.",
+  "mail.iIntReqDeclined": "Our team can't take on this request. The note below says why.",
+  "mail.iIntReqDone": "Your custom integration is ready.",
+  "mail.rIntReq": "Request",
+  "mail.rIntReqNote": "Note from the team",
 } as const;
