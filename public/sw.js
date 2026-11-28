@@ -32,7 +32,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(typeof data.title === "string" ? data.title : "Hourhand", {
     body: typeof data.body === "string" ? data.body : "",
     icon: "/icons/192",
-    badge: "/icons/192",
+    badge: "/icons/badge-96", // white on transparent: Android's status bar uses only the alpha channel
     tag: typeof data.tag === "string" ? data.tag : undefined,
     data: { url },
   }));

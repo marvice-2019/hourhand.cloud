@@ -9,8 +9,25 @@ const ICONS: Record<string, { px: number; maskable: boolean }> = {
   "180": { px: 180, maskable: true },
 };
 
+// Android draws a notification's small icon (the badge) from its alpha channel alone, so a coloured icon shows as a
+// white blob in the status bar. The badge is the clock's outline and hand in white on transparent.
+const BADGE_PX = 96;
+
 export async function GET(_req: Request, { params }: { params: Promise<{ size: string }> }) {
-  const icon = ICONS[(await params).size];
+  const size = (await params).size;
+  if (size === "badge-96") {
+    return new ImageResponse(
+      (
+        <svg width={BADGE_PX} height={BADGE_PX} viewBox="0 0 64 64">
+          <circle cx="32" cy="32" r="26" fill="none" stroke="#ffffff" strokeWidth="6" />
+          <line x1="32" y1="32" x2="40" y2="18" stroke="#ffffff" strokeWidth="6" strokeLinecap="round" />
+          <circle cx="32" cy="32" r="5" fill="#ffffff" />
+        </svg>
+      ),
+      { width: BADGE_PX, height: BADGE_PX },
+    );
+  }
+  const icon = ICONS[size];
   if (!icon) return new Response("Not found", { status: 404 });
   const { px, maskable } = icon;
   const hand = maskable ? 14 : 18; // hand length in a 64-unit box, pointing at 1 o'clock (30 degrees)
