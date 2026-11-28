@@ -709,3 +709,28 @@ export function renderProductMail(kind: "product_sale_host" | "product_receipt_b
     footer: `Sent by Hourhand for ${c.hostName}. Reply to this email to reach them.`,
   }, { replyTo: c.hostEmail });
 }
+
+/** B29: a host's custom integration request, to a super admin. English: it goes to Hourhand's own team. */
+export function renderIntegrationRequestAdminMail(c: { hostName: string; hostEmail: string; what: string; details: string; contact: string; phone: string | null; adminUrl: string }): RenderedMail {
+  const rows: Row[] = [["Host", `${c.hostName} (${c.hostEmail})`], ["Connect", c.what], ["What should happen", c.details], ["Contact", c.contact]];
+  if (c.phone) rows.push(["Phone", c.phone]);
+  return render(`Custom integration request from ${c.hostName}`, {
+    heading: "New custom integration request",
+    intro: `${c.hostName} asked for a custom integration. It's a paid service: review it and send them a quote.`,
+    rows, link: { label: "Open requests", url: c.adminUrl }, footer: "Sent to Hourhand super admins.",
+  });
+}
+
+const REQUEST_MAIL: Record<"new" | "quoted" | "accepted" | "declined" | "done", HostKey> = {
+  new: "mail.iIntReqNew", quoted: "mail.iIntReqQuoted", accepted: "mail.iIntReqAccepted", declined: "mail.iIntReqDeclined", done: "mail.iIntReqDone",
+};
+
+/** B29: the host's note that their custom integration request moved on, with the team's note if there is one. */
+export function renderIntegrationRequestHostMail(c: { status: keyof typeof REQUEST_MAIL; what: string; note: string | null; url: string; hostLocale?: string | null }): RenderedMail {
+  const rows: Row[] = [[h(c, "mail.rIntReq"), c.what]];
+  if (c.note) rows.push([h(c, "mail.rIntReqNote"), c.note]);
+  return render(h(c, "mail.subjIntReq"), {
+    heading: h(c, "mail.hIntReq"), intro: h(c, REQUEST_MAIL[c.status]), rows,
+    link: { label: h(c, "mail.openInHourhand"), url: c.url }, footer: h(c, "mail.footerPlain"),
+  });
+}

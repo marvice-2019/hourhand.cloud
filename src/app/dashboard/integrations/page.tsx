@@ -18,6 +18,7 @@ import { connectRazorpay, connectStripe, disconnectRazorpayAction, disconnectStr
 import { WhatsAppBookingCard } from "./WhatsAppBookingCard";
 import { WebhooksCard } from "./WebhooksCard";
 import { ApiKeysCard } from "./ApiKeysCard";
+import { IntegrationRequestCard } from "./IntegrationRequestCard";
 
 export const dynamic = "force-dynamic";
 
@@ -226,6 +227,8 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
       <WebhooksCard pool={pool} hostId={user.id} notice={params.webhook} />
 
       <ApiKeysCard pool={pool} hostId={user.id} timezone={user.timezone} notice={params.apikey} />
+
+      <IntegrationRequestCard pool={pool} hostId={user.id} email={user.email} timezone={user.timezone} notice={params.request} />
     </div>
   );
 }

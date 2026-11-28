@@ -1,0 +1,22 @@
+// Host dashboard words: custom integration requests (B29). English is the source; see docs/i18n-host.md.
+export const intReq = {
+  "intReq.title": "Need a custom integration?",
+  "intReq.body": "We can connect Hourhand to almost any other app or API: your CRM, accounting software, an AI tool or a WhatsApp provider. Custom integrations are a paid service. Tell us what you need, our team reviews it and sends you a quote. Nothing is charged automatically.",
+  "intReq.what": "What do you want to connect?",
+  "intReq.details": "What should happen?",
+  "intReq.contact": "Best email to reach you",
+  "intReq.phone": "Phone (optional)",
+  "intReq.send": "Send request",
+  "intReq.sent": "Thanks. Our team will review your request and send you a quote.",
+  "intReq.invalid": "Fill in what to connect, what should happen and how to reach you, within the length limits.",
+  "intReq.tooMany": "You have {n} requests waiting for our team. We'll get back to you on those first.",
+  "intReq.demo": "Not available in the demo.",
+  "intReq.yours": "Your requests",
+  "intReq.sNew": "Waiting for review",
+  "intReq.sQuoted": "Quote ready",
+  "intReq.sAccepted": "In progress",
+  "intReq.sDeclined": "Declined",
+  "intReq.sDone": "Done",
+  "intReq.row": "{what} · {date} · {status}",
+  "intReq.note": "Note from the team: {note}",
+} as const;

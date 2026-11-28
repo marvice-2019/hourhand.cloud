@@ -25,6 +25,7 @@ import { push } from "./push";
 import { products } from "./products";
 import { questions } from "./questions";
 import { campaigns } from "./campaigns";
+import { intReq } from "./intReq";
 import { packages } from "./packages";
 import { plan } from "./plan";
 import { polls } from "./polls";
@@ -34,5 +35,5 @@ import { settings } from "./settings";
 import { voice } from "./voice";
 
 export const hi: HostCatalog = {
-  ...analytics, ...availability, ...campaigns, ...bookings, ...calendars, ...clients, ...common, ...domain, ...earnings, ...eventTypes, ...feedback, ...getBooked, ...intake, ...integrations, ...invoices, ...links, ...mail, ...memberships, ...nav, ...offers, ...packages, ...plan, ...polls, ...profile, ...products, ...push, ...questions, ...referrals, ...routing, ...seat, ...settings, ...voice,
+  ...analytics, ...availability, ...campaigns, ...bookings, ...calendars, ...clients, ...common, ...domain, ...earnings, ...eventTypes, ...feedback, ...getBooked, ...intake, ...integrations, ...intReq, ...invoices, ...links, ...mail, ...memberships, ...nav, ...offers, ...packages, ...plan, ...polls, ...profile, ...products, ...push, ...questions, ...referrals, ...routing, ...seat, ...settings, ...voice,
 };

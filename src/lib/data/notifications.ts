@@ -35,7 +35,9 @@ export type MembershipEmailKind = "membership_guest" | "membership_host";
 export type EarningsEmailKind = "earnings_host";
 export type NotificationKind = BookingEmailKind | CalendarJobKind | VideoJobKind | PackageEmailKind | InvoiceEmailKind | EarningsEmailKind | "waitlist_guest" | "seat_invite" | ClinicMailKind | "calendar_alert_host" | "zoom_alert_host" | "renewal_reminder_host" | PollEmailKind | "follow_up_guest" | "data_request_host" | MembershipEmailKind | "referral_reward_host" | QuestionEmailKind | ProductEmailKind
   /** B22: a super admin approved, declined, suspended or reactivated the host's account. */
-  | "account_review_host";
+  | "account_review_host"
+  /** B29: a host's custom integration request, to each super admin; its status change, to the host. */
+  | "integration_request_admin" | "integration_request_host";
 /** Ask a question (B19): the host hears about a new one, the guest gets the answer or the news it was declined. */
 export type QuestionEmailKind = "question_host" | "question_answer_guest" | "question_declined_guest"
   /** B21: the host's reminder a day before a question is due, and both sides' note that it was closed for missing it. */

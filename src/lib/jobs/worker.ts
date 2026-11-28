@@ -30,6 +30,7 @@ import { hostLocaleOf } from "../i18n/host";
 import { hostMonth, makeHostI18n } from "../i18n/host/format";
 import { hostPriceLine } from "../i18n/host/price";
 import { renderReferralReward } from "../referrals/mail";
+import { isIntegrationRequestKind, renderIntegrationRequest } from "../integration-requests/mail";
 import { calendarAlertMessage, isWhatsAppKind, sendWhatsApp, templateMessage, WhatsAppError, WHATSAPP_MONTHLY_LIMITS, type WhatsAppConfig } from "../whatsapp-cloud";
 import { ZoomApiError, type ZoomMeetingInput } from "../zoom/client";
 import { withZoomToken, type ZoomDeps } from "../zoom/connection";
@@ -727,7 +728,7 @@ export async function processDueNotifications(
       continue;
     }
     // Host emails about their account rather than a booking.
-    const isAccountMail = c.kind === "calendar_alert_host" || c.kind === "zoom_alert_host" || c.kind === "renewal_reminder_host" || c.kind === "package_guest" || c.kind === "package_host" || c.kind === "invoice_guest" || c.kind === "earnings_host" || c.kind === "waitlist_guest" || c.kind === "seat_invite" || isPollKind(c.kind) || c.kind === "data_request_host" || c.kind === "membership_guest" || c.kind === "membership_host" || isClinicMail(c.kind) || c.kind === "referral_reward_host" || isQuestionKind(c.kind) || isProductKind(c.kind) || c.kind === "account_review_host";
+    const isAccountMail = c.kind === "calendar_alert_host" || c.kind === "zoom_alert_host" || c.kind === "renewal_reminder_host" || c.kind === "package_guest" || c.kind === "package_host" || c.kind === "invoice_guest" || c.kind === "earnings_host" || c.kind === "waitlist_guest" || c.kind === "seat_invite" || isPollKind(c.kind) || c.kind === "data_request_host" || c.kind === "membership_guest" || c.kind === "membership_host" || isClinicMail(c.kind) || c.kind === "referral_reward_host" || isQuestionKind(c.kind) || isProductKind(c.kind) || c.kind === "account_review_host" || isIntegrationRequestKind(c.kind);
     if (!isAccountMail) {
       if (!r?.id) { await skip(c, "booking no longer exists"); continue; }
       const why = skipReason(c.kind, r, now);
@@ -825,6 +826,7 @@ export async function processDueNotifications(
           : c.kind === "seat_invite" ? await renderSeatInvite(pool, c, opts.baseUrl)
           : c.kind === "data_request_host" ? await renderDataRequest(pool, c, opts.baseUrl)
           : c.kind === "account_review_host" ? await renderAccountReview(pool, c, opts.baseUrl)
+          : isIntegrationRequestKind(c.kind) ? await renderIntegrationRequest(pool, c, opts.baseUrl)
           : c.kind === FOLLOW_UP_KIND ? await buildFollowUp(pool, c, opts.baseUrl, now, followUpLinkKey())
           : isPollKind(c.kind) ? await renderPoll(pool, c, opts.baseUrl, now)
           : c.kind === "membership_guest" || c.kind === "membership_host" ? await renderMembership(pool, c, opts.baseUrl, now)
