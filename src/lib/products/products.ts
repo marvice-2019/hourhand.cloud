@@ -31,6 +31,8 @@ export type Delivery = "file" | "link";
 export interface Product {
   id: string; slug: string; title: string; description: string | null; priceMinor: number; currency: "INR"; delivery: Delivery;
   linkUrl: string | null; active: boolean; file: { filename: string; sizeBytes: number } | null;
+  /** B29: the event type this is the recording of, offered on that event's booking page. */
+  recordingOf: string | null;
 }
 export type OrderStatus = "pending" | "paid" | "failed" | "refund_pending" | "refunded";
 export interface Order {
@@ -45,12 +47,13 @@ export class ProductInputError extends Error {
   }
 }
 
-const PRODUCT_COLUMNS = `p.id, p.slug, p.title, p.description, p.price_minor, p.delivery, p.link_url, p.active,
+const PRODUCT_COLUMNS = `p.id, p.slug, p.title, p.description, p.price_minor, p.delivery, p.link_url, p.active, p.recording_of,
   f.filename as file_name, f.size_bytes as file_size`;
 const toProduct = (r: Record<string, unknown>): Product => ({
   id: r.id as string, slug: r.slug as string, title: r.title as string, description: (r.description as string | null) ?? null,
   priceMinor: r.price_minor as number, currency: "INR", delivery: r.delivery as Delivery, linkUrl: (r.link_url as string | null) ?? null,
   active: r.active as boolean, file: r.file_name ? { filename: r.file_name as string, sizeBytes: r.file_size as number } : null,
+  recordingOf: (r.recording_of as string | null) ?? null,
 });
 
 export async function listProducts(db: Db, hostId: string): Promise<Product[]> {
@@ -70,6 +73,8 @@ export async function getProduct(db: Db, hostId: string, id: string): Promise<Pr
 
 export interface ProductInput {
   id?: string; slug: string; title: string; description: string; priceMinor: number; delivery: string; linkUrl: string; active: boolean;
+  /** B29: an event type's id, or empty for none. Left out: unchanged on an existing product, none on a new one. */
+  recordingOf?: string;
 }
 
 /**
@@ -89,6 +94,12 @@ export async function saveProduct(db: Db, hostId: string, input: ProductInput, c
   if (!delivery) fields.delivery = "Pick a file or a link.";
   if (link && (!/^https:\/\/[^\s]+$/.test(link) || link.length > 500)) fields.linkUrl = "Enter an https:// link (up to 500 characters).";
   if (input.id !== undefined && !UUID.test(input.id)) fields.id = "Not found.";
+  const recordingOf = input.recordingOf === undefined ? undefined : input.recordingOf.trim() || null;
+  if (recordingOf) {
+    const { rows: [own] } = UUID.test(recordingOf)
+      ? await db.query("select 1 from event_types where id = $1 and user_id = $2 and kind <> 'one_off'", [recordingOf, hostId]) : { rows: [] };
+    if (!own) fields.recordingOf = "Pick one of your event types.";
+  }
   if (Object.keys(fields).length) throw new ProductInputError(fields);
 
   const existing = input.id ? await getProduct(db, hostId, input.id) : null;
@@ -103,18 +114,21 @@ export async function saveProduct(db: Db, hostId: string, input: ProductInput, c
   }
   if (Object.keys(fields).length) throw new ProductInputError(fields);
 
-  const values = [hostId, slug, title, description || null, input.priceMinor, delivery, link || null, input.active];
+  const recording = recordingOf === undefined ? existing?.recordingOf ?? null : recordingOf;
+  const values = [hostId, slug, title, description || null, input.priceMinor, delivery, link || null, input.active, recording];
   try {
     const { rows: [r] } = existing
       ? await db.query(
-        `update digital_products set slug = $2, title = $3, description = $4, price_minor = $5, delivery = $6, link_url = $7, active = $8, updated_at = now()
-         where host_id = $1 and id = $9 returning id`, [...values, existing.id])
+        `update digital_products set slug = $2, title = $3, description = $4, price_minor = $5, delivery = $6, link_url = $7, active = $8, recording_of = $9, updated_at = now()
+         where host_id = $1 and id = $10 returning id`, [...values, existing.id])
       : await db.query(
-        `insert into digital_products (host_id, slug, title, description, price_minor, delivery, link_url, active)
-         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`, values);
+        `insert into digital_products (host_id, slug, title, description, price_minor, delivery, link_url, active, recording_of)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`, values);
     return (await getProduct(db, hostId, r.id)) as Product;
   } catch (error) {
-    if ((error as { code?: string }).code === "23505") throw new ProductInputError({ slug: "Another of your products already uses this link." });
+    const e = error as { code?: string; constraint?: string };
+    if (e.code === "23505" && e.constraint === "digital_products_recording_of") throw new ProductInputError({ recordingOf: "Another of your products is already that event's recording." });
+    if (e.code === "23505") throw new ProductInputError({ slug: "Another of your products already uses this link." });
     throw error;
   }
 }
@@ -465,4 +479,13 @@ export async function refundOrder(pool: pg.Pool, hostId: string, id: string, now
   });
   if (result === "refunding") kickJobs();
   return result;
+}
+
+/** B29: the live recording on sale for one of a public host's event types, for that event's booking page. */
+export async function recordingForEvent(db: Db, slug: string, eventTypeId: string): Promise<{ slug: string; title: string; priceMinor: number } | null> {
+  if (!UUID.test(eventTypeId)) return null;
+  const { rows: [r] } = await db.query(
+    `select p.slug, p.title, p.price_minor from digital_products p join users u on u.id = p.host_id left join product_files f on f.product_id = p.id
+     where ${PUBLIC_WHERE} and p.recording_of = $2`, [slug, eventTypeId]);
+  return r ? { slug: r.slug, title: r.title, priceMinor: r.price_minor } : null;
 }

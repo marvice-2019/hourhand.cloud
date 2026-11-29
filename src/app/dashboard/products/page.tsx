@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { store } from "@/lib/data";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { focusRing } from "@/components/ui/focus";
@@ -18,6 +19,7 @@ const RESULTS: Record<string, [HostKey, boolean]> = {
   invalid_slug: ["products.rSlug", false], invalid_title: ["products.rTitle", false], invalid_description: ["products.rDescription", false],
   invalid_price: ["products.rPrice", false], invalid_delivery: ["products.rDelivery", false], invalid_linkUrl: ["products.rLink", false],
   invalid_active: ["products.rActive", false], invalid_limit: ["products.rLimit", false], invalid_id: ["products.rNotFound", false],
+  invalid_recordingOf: ["products.rRecording", false],
   not_found: ["products.rNotFound", false], notFound: ["products.rNotFound", false], not_refundable: ["products.rNotRefundable", false],
   tooBig: ["products.rTooBig", false], badType: ["products.rBadType", false], hostFull: ["products.rHostFull", false],
   noFile: ["products.rNoFile", false], demo: ["products.rDemo", false],
@@ -36,6 +38,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const { t, date, money } = await getHostI18n();
   const pool = authEnabled() ? getPool(process.env.DATABASE_URL as string) : null;
   const [products, orders] = pool ? await Promise.all([listProducts(pool, user.id), listOrders(pool, user.id)]) : [[] as Product[], [] as Order[]];
+  // B29: event types a product can be the recording of.
+  const events = (await store.listEventTypes(user.id)).filter((e) => e.kind !== "one_off");
   const message = result ? RESULTS[result] : undefined;
 
   const form = (p: Product | null) => {
@@ -62,6 +66,14 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </fieldset>
         <div><Label htmlFor={`link-${k}`}>{t("products.linkLabel")}</Label>
           <Input id={`link-${k}`} name="linkUrl" type="url" maxLength={500} defaultValue={p?.linkUrl ?? ""} /></div>
+        {events.length > 0 && (
+          <div><Label htmlFor={`recording-${k}`}>{t("products.recordingOf")}</Label>
+            <select id={`recording-${k}`} name="recordingOf" defaultValue={p?.recordingOf ?? ""} className={field}>
+              <option value="">{t("products.recordingNone")}</option>
+              {events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+            <p className="mt-1 text-sm text-text-muted">{t("products.recordingHelp")}</p></div>
+        )}
         <label className="flex items-center gap-2 text-text">
           <input type="checkbox" name="active" defaultChecked={p?.active ?? false} className={focusRing} /> {t("products.active")}
         </label>
