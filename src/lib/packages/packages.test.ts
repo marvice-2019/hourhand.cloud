@@ -15,7 +15,7 @@ import { processDueNotifications } from "../jobs/worker";
 import type { Mail } from "../mail/mailer";
 import { handleConfirmPurchase, handleStartPurchase } from "./handlers";
 import {
-  applyPurchasePayment, confirmPurchase, createPackage, purchaseByToken, PurchaseVerifyError, reconcilePurchases, startPurchase, validatePackageForm, type Package,
+  applyPurchasePayment, confirmPurchase, createPackage, packageProducts, purchaseByToken, purchaseProducts, PurchaseVerifyError, reconcilePurchases, startPurchase, validatePackageForm, type Package,
 } from "./packages";
 
 const BASE = process.env.TEST_DATABASE_URL;
@@ -70,9 +70,9 @@ describe.skipIf(!BASE)("session packages (Postgres)", () => {
   const buyer = () => ({ name: "Kavya", email: `kavya${++n}@example.in`, phone: null, idempotencyKey: `pkg-key-${n}-${Math.random()}` });
 
   /** A purchase started and paid through Checkout, as the browser would report it. */
-  async function bought(fake = fakeRazorpay()) {
-    const r = await startPurchase({ pool, auth, orders: fake.orders }, { packageId: pkg.id, ...buyer() });
-    const pay: FakePayment = { id: `pay_${Math.random().toString(36).slice(2, 10)}`, order_id: r.payment!.orderId, amount: pkg.priceMinor, currency: "INR", status: "captured" };
+  async function bought(fake = fakeRazorpay(), target: Package = pkg) {
+    const r = await startPurchase({ pool, auth, orders: fake.orders }, { packageId: target.id, ...buyer() });
+    const pay: FakePayment = { id: `pay_${Math.random().toString(36).slice(2, 10)}`, order_id: r.payment!.orderId, amount: target.priceMinor, currency: "INR", status: "captured" };
     fake.state.payments.set(pay.id, pay);
     await confirmPurchase({ pool, auth, orders: fake.orders }, { token: r.token, paymentId: pay.id, signature: sign(pay.order_id, pay.id) }, new Date());
     return { token: r.token, fake, pay };
@@ -241,6 +241,39 @@ describe.skipIf(!BASE)("session packages (Postgres)", () => {
     // Paying twice records once.
     const { rows: [p] } = await pool.query("select id from package_purchases where token = $1", [paidLater.token]);
     expect(await applyPurchasePayment(pool, p.id, "pay_late", new Date())).toBe("already");
+  });
+
+  it("B30: bundles the host's own products, and a paid purchase hands each one to the buyer once, free", async () => {
+    const product = async (hostId: string, slug: string) => (await pool.query(
+      `insert into digital_products (host_id, slug, title, price_minor, delivery, link_url, active) values ($1, $2, $3, 49900, 'link', 'https://example.com/' || $2, true) returning id`,
+      [hostId, slug, `Guide ${slug}`])).rows[0].id as string;
+    const mine = [await product(priya.id, "b30-a"), await product(priya.id, "b30-b")];
+    const { rows: [other] } = await pool.query("select id from users where id <> $1 and deleted_at is null limit 1", [priya.id]);
+    const theirs = await product(other.id, "b30-x");
+    const base = { eventTypeId: coaching.id, name: "Coaching + guides", sessions: 2, priceMinor: 200_000, validDays: 30 };
+    const before = (await pool.query("select count(*)::int as n from packages")).rows[0].n;
+    // Another host's product, a bad id, or more than three: refused, and no package is left behind.
+    await expect(createPackage(pool, priya.id, { ...base, productIds: [mine[0], theirs] })).rejects.toMatchObject({ message: "Product not found" });
+    await expect(createPackage(pool, priya.id, { ...base, productIds: ["nope"] })).rejects.toMatchObject({ message: "Product not found" });
+    await expect(createPackage(pool, priya.id, { ...base, productIds: [mine[0], mine[1], await product(priya.id, "b30-c"), await product(priya.id, "b30-d")] }))
+      .rejects.toMatchObject({ message: "Product not found" });
+    expect((await pool.query("select count(*)::int as n from packages")).rows[0].n).toBe(before);
+
+    const bundle = await createPackage(pool, priya.id, { ...base, productIds: [...mine, mine[0]] });
+    expect((await packageProducts(pool, [bundle.id, pkg.id])).get(bundle.id)?.map((x) => x.title)).toEqual(["Guide b30-a", "Guide b30-b"]);
+    expect((await packageProducts(pool, [pkg.id])).get(pkg.id)).toBeUndefined();
+
+    const { token } = await bought(fakeRazorpay(), bundle);
+    const p = (await purchaseByToken(pool, token))!;
+    const extras = await purchaseProducts(pool, p.id);
+    expect(extras.map((x) => x.title)).toEqual(["Guide b30-a", "Guide b30-b"]);
+    const { rows: orders } = await pool.query("select price_minor, status, buyer_email from product_orders where idempotency_key = $1", [`package:${p.id}`]);
+    expect(orders).toEqual([0, 1].map(() => ({ price_minor: 0, status: "paid", buyer_email: p.guestEmail })));
+    // Paying again changes nothing; a package without products hands out nothing.
+    expect(await applyPurchasePayment(pool, p.id, "pay_again", new Date())).toBe("already");
+    expect(await purchaseProducts(pool, p.id)).toHaveLength(2);
+    const plain = (await purchaseByToken(pool, (await bought()).token))!;
+    expect(await purchaseProducts(pool, plain.id)).toEqual([]);
   });
 
   describe("through the public handlers", () => {

@@ -35,4 +35,8 @@ export const packages: Record<keyof typeof en, string> = {
   "packages.errorSessions": "{min} முதல் {max} செஷன்கள் வரை உள்ளிடுங்கள்.",
   "packages.errorPrice": "ரூபாயில் விலையை உள்ளிடுங்கள், எ.கா. 499 அல்லது 499.50 (குறைந்தது ₹1).",
   "packages.errorValidDays": "{min} முதல் {max} நாட்கள் வரை உள்ளிடுங்கள்.",
+  "packages.includeProducts": "டிஜிட்டல் பொருட்களைச் சேர்க்கவும் (விருப்பம்)",
+  "packages.includeProductsHelp": "அதிகபட்சம் {max}. வாங்குபவர்களுக்கு இவை தொகுப்புடன் இலவசமாக, அவர்களின் தொகுப்புப் பக்கத்தில் கிடைக்கும்.",
+  "packages.includes": "சேர்க்கப்பட்டவை: {products}",
+  "packages.errorProducts": "உங்கள் சொந்தப் பொருட்களில் அதிகபட்சம் {max} தேர்ந்தெடுக்கவும்.",
 };

@@ -10,7 +10,7 @@ import { focusRing } from "./ui/focus";
 
 const idle: PackageFormState = { status: "idle" };
 
-export function PackageForm({ eventTypes, currency = "INR" }: { eventTypes: { id: string; name: string }[]; currency?: string }) {
+export function PackageForm({ eventTypes, products = [], maxProducts = 0, currency = "INR" }: { eventTypes: { id: string; name: string }[]; products?: { id: string; title: string }[]; maxProducts?: number; currency?: string }) {
   const { t } = useHostI18n();
   const [state, action, pending] = useActionState(createPackageAction, idle);
   const errors = state.status === "error" ? state.errors : {};
@@ -33,6 +33,21 @@ export function PackageForm({ eventTypes, currency = "INR" }: { eventTypes: { id
         <Label htmlFor="pk-days">{t("packages.validDays")}</Label>
         <Input id="pk-days" name="validDays" inputMode="numeric" defaultValue="90" className="max-w-32" error={errors.validDays} />
       </div>
+      {products.length > 0 && maxProducts > 0 && (
+        <fieldset>
+          <legend className="text-sm font-semibold text-text">{t("packages.includeProducts")}</legend>
+          <p className="mt-1 text-sm text-text-muted">{t("packages.includeProductsHelp", { max: maxProducts })}</p>
+          <div className="mt-2 grid gap-2">
+            {products.map((p) => (
+              <label key={p.id} className="flex min-h-11 items-center gap-3 text-text">
+                <input type="checkbox" name="productIds" value={p.id} className={`size-5 accent-accent ${focusRing}`} />
+                {p.title}
+              </label>
+            ))}
+          </div>
+          {errors.productIds && <p className="mt-1 text-sm text-danger">{errors.productIds}</p>}
+        </fieldset>
+      )}
       {errors.form && <p className="text-danger" role="alert">{errors.form}</p>}
       {state.status === "created" && <p className="text-success" role="status">{t("packages.created")}</p>}
       <div><Button type="submit" loading={pending}>{t("packages.create")}</Button></div>

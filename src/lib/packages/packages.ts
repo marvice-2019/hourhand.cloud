@@ -22,6 +22,8 @@ const TOKEN = /^[0-9a-f]{48}$/;
 const DAY = 86_400_000;
 
 export const PACKAGE_LIMITS = { sessions: { min: 2, max: 50 }, validDays: { min: 7, max: 730 } } as const;
+/** B30: a package can bundle up to this many of the host's digital products. */
+export const PACKAGE_PRODUCTS_MAX = 3;
 
 export interface Package {
   id: string;
@@ -58,7 +60,7 @@ export interface PackagePurchase {
   used: number;
 }
 
-export interface PackageInput { eventTypeId: string; name: string; sessions: number; priceMinor: number; validDays: number; currency?: string }
+export interface PackageInput { eventTypeId: string; name: string; sessions: number; priceMinor: number; validDays: number; currency?: string; productIds?: string[] }
 
 /** Why a package can't book: unknown link, not paid yet, past its end date, all sessions booked, or for another event type. */
 export type PackageRefusal = "not_found" | "unpaid" | "expired" | "used_up" | "wrong_event";
@@ -112,15 +114,47 @@ export async function listPackages(db: Db, hostId: string): Promise<Package[]> {
   return (await db.query(`select ${PACKAGE} from packages where user_id = $1 order by created_at`, [hostId])).rows.map(toPackage);
 }
 
-/** Only for one of the host's own active, bookable (not one-off) event types; anything else is NotFound. */
+/** Only for one of the host's own active, bookable (not one-off) event types; anything else is NotFound.
+ * Included products (B30) must all be the host's own, at most PACKAGE_PRODUCTS_MAX; otherwise NotFound("Product") and nothing is saved. */
 export async function createPackage(db: Db, hostId: string, input: PackageInput): Promise<Package> {
   if (!UUID.test(hostId) || !UUID.test(input.eventTypeId)) throw new NotFoundError("Event type");
+  const productIds = [...new Set(input.productIds ?? [])];
+  if (productIds.length > PACKAGE_PRODUCTS_MAX || productIds.some((id) => !UUID.test(id))) throw new NotFoundError("Product");
+  if (productIds.length) {
+    const { rows: [c] } = await db.query("select count(*)::int as n from digital_products where host_id = $1 and id = any($2::uuid[])", [hostId, productIds]);
+    if (c.n !== productIds.length) throw new NotFoundError("Product");
+  }
+  // One statement, so a package never exists without the products it was made with.
   const { rows } = await db.query(
-    `insert into packages (user_id, event_type_id, name, sessions, price_minor, valid_days, currency)
-     select $1, e.id, $3, $4, $5, $6, $7 from event_types e where e.id = $2 and e.user_id = $1 and e.active and e.kind = 'one_on_one'
-     returning ${PACKAGE}`, [hostId, input.eventTypeId, input.name, input.sessions, input.priceMinor, input.validDays, input.currency ?? CURRENCY]);
+    `with k as (
+       insert into packages (user_id, event_type_id, name, sessions, price_minor, valid_days, currency)
+       select $1, e.id, $3, $4, $5, $6, $7 from event_types e where e.id = $2 and e.user_id = $1 and e.active and e.kind = 'one_on_one'
+       returning ${PACKAGE}),
+     l as (insert into package_products (package_id, product_id) select k.id, x from k, unnest($8::uuid[]) as x)
+     select * from k`, [hostId, input.eventTypeId, input.name, input.sessions, input.priceMinor, input.validDays, input.currency ?? CURRENCY, productIds]);
   if (!rows[0]) throw new NotFoundError("Event type");
   return toPackage(rows[0]);
+}
+
+/** B30: the products a package includes, by package id, for the host's list and the package's sale page. */
+export async function packageProducts(db: Db, packageIds: string[]): Promise<Map<string, { id: string; title: string }[]>> {
+  const ids = packageIds.filter((id) => UUID.test(id));
+  const out = new Map<string, { id: string; title: string }[]>();
+  if (!ids.length) return out;
+  const { rows } = await db.query(
+    `select pp.package_id, p.id, p.title from package_products pp join digital_products p on p.id = pp.product_id
+     where pp.package_id = any($1::uuid[]) order by p.title`, [ids]);
+  for (const r of rows) out.set(r.package_id, [...(out.get(r.package_id) ?? []), { id: r.id, title: r.title }]);
+  return out;
+}
+
+/** B30: the buyer's included products, each with its own download page (/d/<token>), once the package is paid. */
+export async function purchaseProducts(db: Db, purchaseId: string): Promise<{ title: string; token: string }[]> {
+  if (!UUID.test(purchaseId)) return [];
+  const { rows } = await db.query(
+    `select p.title, o.token from product_orders o join digital_products p on p.id = o.product_id
+     where o.idempotency_key = 'package:' || $1 and o.status = 'paid' order by p.title`, [purchaseId]);
+  return rows.map((r) => ({ title: r.title, token: r.token }));
 }
 
 /** Turning a package off stops new sales; what people already bought keeps working. */
@@ -281,6 +315,12 @@ export async function applyPurchasePayment(pool: pg.Pool, purchaseId: string, ra
          fee_minor = $5, fee_tax_minor = $6 where id = $1`,
       [purchaseId, razorpayPaymentId, now, new Date(now.getTime() + p.valid_days * DAY), fee?.feeMinor ?? null, fee?.taxMinor ?? null]);
     await invoiceForPurchase(client, purchaseId, now);
+    // B30: each product the package includes becomes a free, paid order for the buyer, with its own download page.
+    await client.query(
+      `insert into product_orders (product_id, host_id, idempotency_key, buyer_name, buyer_email, price_minor, currency, status, collected_via, paid_at)
+       select pp.product_id, pu.host_id, 'package:' || pu.id::text, left(pu.guest_name, 100), pu.guest_email, 0, 'INR', 'paid', 'host', $2
+       from package_purchases pu join package_products pp on pp.package_id = pu.package_id
+       where pu.id = $1 on conflict (product_id, idempotency_key) do nothing`, [purchaseId, now]);
     for (const [kind, to] of [["package_guest", p.guest_email], ["package_host", p.host_email]]) {
       await client.query(
         `insert into notifications (booking_id, user_id, channel, kind, recipient, send_at, dedupe_key)

@@ -34,4 +34,8 @@ export const packages = {
   "packages.errorSessions": "Enter {min} to {max} sessions.",
   "packages.errorPrice": "Enter a price in rupees, like 499 or 499.50 (at least ₹1).",
   "packages.errorValidDays": "Enter {min} to {max} days.",
+  "packages.includeProducts": "Include digital products (optional)",
+  "packages.includeProductsHelp": "Up to {max}. Buyers get them free with the package, on their package page.",
+  "packages.includes": "Includes: {products}",
+  "packages.errorProducts": "Pick up to {max} of your own products.",
 } as const;
