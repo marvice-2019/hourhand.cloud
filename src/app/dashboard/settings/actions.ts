@@ -11,6 +11,7 @@ import { hostPlan } from "@/lib/billing/account";
 import { LIMITS } from "@/lib/billing/plans";
 import { getPool } from "@/lib/data/pg-store";
 import { setPrep } from "@/lib/session-prep/prep";
+import { setCheckoutNudge } from "@/lib/checkout-nudge";
 
 /** The language guests see on the host's booking pages unless they pick another. */
 export async function setBookingLanguage(form: FormData): Promise<void> {
@@ -42,4 +43,13 @@ export async function setDashboardLanguage(form: FormData): Promise<void> {
   await store.setUserHostLocale(user.id, locale);
   revalidatePath("/dashboard", "layout");
   redirect("/dashboard/settings?saved=dashboard-language");
+}
+
+/** B27: one email to a guest whose payment didn't finish, on or off. Off until the host turns it on. */
+export async function setCheckoutFollowUp(form: FormData): Promise<void> {
+  const user = await requireOwnAccount();
+  if (!authEnabled()) redirect("/dashboard/settings");
+  const on = form.get("enabled") === "on";
+  await setCheckoutNudge(getPool(process.env.DATABASE_URL as string), user.id, on);
+  redirect(`/dashboard/settings?saved=${on ? "nudge_on" : "nudge_off"}#checkout-follow-up`);
 }
