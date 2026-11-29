@@ -59,6 +59,8 @@ describe.skipIf(!BASE)("follow-ups for payments that didn't finish (TEST_DATABAS
 
   beforeEach(async () => {
     await pool.query("delete from notifications where kind = 'checkout_nudge_guest'");
+    // Each test starts with no lapsed holds of its own: earlier tests' ones stop qualifying.
+    await pool.query("update bookings set cancel_reason = 'Earlier test' where host_id = $1 and cancel_reason = 'Payment not completed'", [priya.id]);
     await setCheckoutNudge(pool, priya.id, true);
   });
 
