@@ -107,6 +107,7 @@ export const integrations = {
   "integrations.apiTitle": "API keys",
   "integrations.apiBody": "Let n8n, Zapier, Make, a CRM or a spreadsheet read your bookings, event types, questions and product orders. A key reads your whole account, so keep it private and give each tool its own.",
   "integrations.apiHow": "Send the key as an Authorization: Bearer header. Your bookings are at:",
+  "integrations.apiMcp": "AI assistants can use a key too. In any tool that takes an MCP server address and a bearer key (Claude Code, Cursor, n8n and others), add this address and ask things like \"who is booked tomorrow?\". It can only read, never book or cancel.",
   "integrations.apiNotSetUp": "API keys aren't switched on for this server yet.",
   "integrations.apiPrefix": "{prefix}…",
   "integrations.apiCreated": "made {date}",

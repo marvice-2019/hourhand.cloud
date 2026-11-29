@@ -104,6 +104,7 @@ export const integrations: Record<keyof typeof en, string> = {
   "integrations.apiTitle": "API कुंजियाँ",
   "integrations.apiBody": "n8n, Zapier, Make, CRM या स्प्रेडशीट को अपनी बुकिंग, इवेंट टाइप, सवाल और प्रोडक्ट ऑर्डर पढ़ने दें। एक कुंजी पूरा अकाउंट पढ़ सकती है, इसलिए इसे निजी रखें और हर टूल को अलग कुंजी दें।",
   "integrations.apiHow": "कुंजी को Authorization: Bearer हेडर में भेजें। आपकी बुकिंग यहाँ हैं:",
+  "integrations.apiMcp": "AI असिस्टेंट भी कुंजी इस्तेमाल कर सकते हैं। जो भी टूल MCP सर्वर का पता और bearer कुंजी लेता है (Claude Code, Cursor, n8n वगैरह), उसमें यह पता जोड़ें और पूछें जैसे \"कल किसकी बुकिंग है?\"। यह सिर्फ़ पढ़ सकता है, बुक या कैंसल नहीं कर सकता।",
   "integrations.apiNotSetUp": "इस सर्वर पर API कुंजियाँ अभी चालू नहीं हैं।",
   "integrations.apiPrefix": "{prefix}…",
   "integrations.apiCreated": "{date} को बनी",
