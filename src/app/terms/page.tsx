@@ -68,6 +68,15 @@ export default function TermsPage() {
           <li>copy, resell or reverse engineer the service, except where the law allows it.</li>
         </ul>
 
+        <h2 className={h2}>WhatsApp messages</h2>
+        <p className={p}>
+          WhatsApp campaigns and the send-from-your-phone links go out from your own WhatsApp number, under WhatsApp&apos;s
+          and Meta&apos;s rules, and only to people who agreed to hear from you. WhatsApp can limit, block or ban a number,
+          for example when people report or block your messages. Hourhand doesn&apos;t control that and isn&apos;t responsible
+          if your number is limited, blocked or banned, or for any loss that follows, and it can&apos;t get a number unblocked.
+          You agree to this in Hourhand before you first use WhatsApp campaigns.
+        </p>
+
         <h2 className={h2}>Availability</h2>
         <p className={p}>
           We work hard to keep Hourhand running, but we do not promise it will always be available or free of errors. Calendar providers such as Google can fail or change. When we can&apos;t check a calendar, we show it on the sync light and pause bookings for that host, so guests are not offered times we can&apos;t confirm. You should still keep an eye on your own calendar.

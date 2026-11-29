@@ -1,5 +1,4 @@
 import type pg from "pg";
-import { hostPlan } from "../billing/account";
 import { seal, unseal } from "../crypto/seal";
 import { GRAPH_VERSION, isStop, sendWhatsApp, verifyWebhookSignature, WhatsAppError } from "../whatsapp-cloud";
 import { waNumber } from "../whatsapp";
@@ -24,17 +23,32 @@ const DAY_MS = 86_400_000;
 export const IMPORT_CONSENT = "Added by the host, who confirmed this person agreed to get WhatsApp messages from them";
 
 export class MarketingError extends Error {
-  constructor(readonly code: "plan" | "not_connected" | "invalid" | "no_contacts" | "meta", message: string) {
+  constructor(readonly code: "terms" | "not_connected" | "invalid" | "no_contacts" | "meta", message: string) {
     super(message);
     this.name = "MarketingError";
   }
 }
 
-/** Campaigns are a Solo and Duo feature. */
-export async function marketingAllowed(db: Db, hostId: string): Promise<boolean> {
-  const plan = await hostPlan(db, hostId);
-  return plan === "solo" || plan === "duo";
+/** The wording the host agreed to. Changing the disclaimer means a new version, and every host agrees again. */
+export const TERMS_VERSION = "2026-11-29";
+
+/**
+ * WhatsApp campaigns are on every plan. Before using them a host agrees that they send under their own number and
+ * WhatsApp's rules, and that Hourhand isn't responsible if WhatsApp limits, blocks or bans the number.
+ */
+export async function termsAccepted(db: Db, hostId: string): Promise<boolean> {
+  const { rowCount } = await db.query("select 1 from wa_marketing_terms where host_id = $1 and terms_version = $2", [hostId, TERMS_VERSION]);
+  return (rowCount ?? 0) > 0;
 }
+
+export async function acceptTerms(db: Db, hostId: string, now: Date): Promise<void> {
+  await db.query(
+    `insert into wa_marketing_terms (host_id, terms_version, accepted_at) values ($1, $2, $3)
+     on conflict (host_id) do update set terms_version = excluded.terms_version, accepted_at = excluded.accepted_at`,
+    [hostId, TERMS_VERSION, now]);
+}
+
+const TERMS_NEEDED = "Agree to the WhatsApp terms first";
 
 // ---------- The host's own Cloud API number ----------
 
@@ -57,6 +71,7 @@ export async function connectAccount(
   input: { wabaId: string; phoneNumberId: string; accessToken: string; appSecret: string },
   fetchFn: typeof fetch = fetch, baseUrl?: string,
 ): Promise<MarketingAccount> {
+  if (!(await termsAccepted(db, hostId))) throw new MarketingError("terms", TERMS_NEEDED);
   const wabaId = input.wabaId.trim(), phoneNumberId = input.phoneNumberId.trim();
   const accessToken = input.accessToken.trim(), appSecret = input.appSecret.trim();
   if (!/^[0-9]{5,25}$/.test(wabaId)) throw new MarketingError("invalid", "wabaId");
@@ -158,6 +173,7 @@ export interface ImportResult { added: number; already: number; invalid: number 
  * A number already on the list is left as it is: someone who opted out stays out.
  */
 export async function importContacts(db: Db, hostId: string, text: string, consentConfirmed: boolean, now: Date): Promise<ImportResult> {
+  if (!(await termsAccepted(db, hostId))) throw new MarketingError("terms", TERMS_NEEDED);
   if (!consentConfirmed) throw new MarketingError("invalid", "consent");
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (lines.length === 0) throw new MarketingError("invalid", "empty");
@@ -227,7 +243,7 @@ const PARAM_OK = (v: string) => v.length >= 1 && v.length <= 1000 && !/[\n\t]/.t
 export async function startCampaign(
   db: Db, hostId: string, template: MarketingTemplate, params: string[], now: Date,
 ): Promise<{ id: string; recipients: number }> {
-  if (!(await marketingAllowed(db, hostId))) throw new MarketingError("plan", "Campaigns need the Solo or Duo plan");
+  if (!(await termsAccepted(db, hostId))) throw new MarketingError("terms", TERMS_NEEDED);
   if (!(await getAccount(db, hostId))) throw new MarketingError("not_connected", "No WhatsApp number connected");
   const values = params.map((p) => p.trim());
   if (values.length !== template.params || !values.every(PARAM_OK)) throw new MarketingError("invalid", "params");
@@ -279,9 +295,9 @@ export async function runCampaigns(deps: CampaignDeps, now: Date): Promise<{ sen
   const { rows: hosts } = await pool.query("select distinct host_id from wa_campaign_messages where status = 'queued' and send_after <= $1 limit 50", [now]);
   for (const { host_id: hostId } of hosts) {
     const creds = await credsFor(pool, key, hostId).catch(() => null);
-    const allowed = await marketingAllowed(pool, hostId);
+    const allowed = await termsAccepted(pool, hostId);
     if (!creds || !allowed) {
-      const why = creds ? "Campaigns need the Solo or Duo plan" : "WhatsApp number not connected";
+      const why = creds ? TERMS_NEEDED : "WhatsApp number not connected";
       const { rowCount } = await pool.query("update wa_campaign_messages set status = 'skipped', last_error = $2, updated_at = $3 where host_id = $1 and status = 'queued'", [hostId, why, now]);
       result.skipped += rowCount ?? 0;
       await finishCampaigns(pool, hostId, now);

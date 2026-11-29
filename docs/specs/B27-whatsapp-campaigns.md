@@ -1,6 +1,6 @@
 # B27: WhatsApp campaigns
 
-Solo and Duo hosts send offers and updates to clients who agreed to hear from them on WhatsApp.
+Hosts on every plan send offers and updates to clients who agreed to hear from them on WhatsApp.
 
 ## What is in, and what is not
 
@@ -32,3 +32,7 @@ Solo and Duo hosts send offers and updates to clients who agreed to hear from th
 `wa_marketing_accounts` (token and app secret sealed with TOKEN_ENCRYPTION_KEY, never shown again),
 `wa_marketing_contacts`, `wa_campaigns`, `wa_campaign_messages` (migration 0084). Code: `src/lib/wa-marketing/marketing.ts`,
 page `/dashboard/whatsapp`, webhook `/api/whatsapp/marketing/<token>`, unsubscribe `/w/<token>`.
+
+## Every plan, with a disclaimer (2026-11-29)
+
+Campaigns and the free send links are on every plan, Free included. Before first use a host ticks a box agreeing that they send under their own number and WhatsApp's rules, and that Hourhand isn't responsible if WhatsApp limits, blocks or bans the number (`wa_marketing_terms`, migration 0087, versioned by `TERMS_VERSION`). Until they agree, importing, connecting a number, starting a campaign and sending queued messages are refused. The anti-spam limits stay: opted-in people only, the daily cap, STOP and unsubscribe links. The Terms page carries the same disclaimer.
