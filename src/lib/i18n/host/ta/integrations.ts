@@ -104,6 +104,7 @@ export const integrations: Record<keyof typeof en, string> = {
   "integrations.apiTitle": "API விசைகள்",
   "integrations.apiBody": "n8n, Zapier, Make, CRM அல்லது ஸ்ப்ரெட்ஷீட் உங்கள் முன்பதிவுகள், நிகழ்வு வகைகள், கேள்விகள் மற்றும் தயாரிப்பு ஆர்டர்களைப் படிக்கட்டும். ஒரு விசை முழு கணக்கையும் படிக்கும், எனவே அதை ரகசியமாக வைத்து ஒவ்வொரு கருவிக்கும் தனி விசை கொடுங்கள்.",
   "integrations.apiHow": "விசையை Authorization: Bearer ஹெடரில் அனுப்புங்கள். உங்கள் முன்பதிவுகள் இங்கே:",
+  "integrations.apiMcp": "AI உதவியாளர்களும் விசையைப் பயன்படுத்தலாம். MCP சர்வர் முகவரியும் bearer விசையும் ஏற்கும் எந்தக் கருவியிலும் (Claude Code, Cursor, n8n போன்றவை) இந்த முகவரியைச் சேர்த்து, \"நாளை யாருக்கு முன்பதிவு?\" போன்றவற்றைக் கேளுங்கள். இது படிக்க மட்டுமே செய்யும், முன்பதிவோ ரத்தோ செய்யாது.",
   "integrations.apiNotSetUp": "இந்த சர்வரில் API விசைகள் இன்னும் இயக்கப்படவில்லை.",
   "integrations.apiPrefix": "{prefix}…",
   "integrations.apiCreated": "{date} அன்று உருவாக்கப்பட்டது",

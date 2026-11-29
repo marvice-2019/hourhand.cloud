@@ -11,13 +11,18 @@ import { removeApiKey } from "./api-key-actions";
 export async function ApiKeysCard({ pool, hostId, timezone, notice }: { pool: pg.Pool | null; hostId: string; timezone: string; notice?: string }) {
   const { t, shortDate } = await getHostI18n();
   const keys = pool ? await listApiKeys(pool, hostId) : [];
-  const endpoint = new URL("/api/v1/bookings", resolveBaseUrl() ?? "https://hourhand.cloud").toString();
+  const site = resolveBaseUrl() ?? "https://hourhand.cloud";
+  const endpoint = new URL("/api/v1/bookings", site).toString();
+  // B26: the same keys work in AI assistants through the MCP connector.
+  const connector = new URL("/api/mcp", site).toString();
   return (
     <Card className="mt-6 max-w-2xl" id="api-keys">
       <h2 className="font-semibold text-text">{t("integrations.apiTitle")}</h2>
       <p className="mt-1 text-text-muted">{t("integrations.apiBody")}</p>
       <p className="mt-2 text-sm text-text-muted">{t("integrations.apiHow")}</p>
       <code className="mt-1 block break-all rounded bg-surface px-2 py-1 text-sm text-text">{endpoint}</code>
+      <p className="mt-3 text-sm text-text-muted">{t("integrations.apiMcp")}</p>
+      <code className="mt-1 block break-all rounded bg-surface px-2 py-1 text-sm text-text">{connector}</code>
       {notice === "deleted" && <p role="status" className="mt-3 text-success">{t("integrations.apiDeleted")}</p>}
       {!pool ? (
         <p className="mt-4 text-sm text-text-muted">{t("integrations.apiNotSetUp")}</p>
