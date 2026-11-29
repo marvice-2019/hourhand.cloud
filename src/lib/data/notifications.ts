@@ -36,6 +36,8 @@ export type EarningsEmailKind = "earnings_host";
 export type NotificationKind = BookingEmailKind | CalendarJobKind | VideoJobKind | PackageEmailKind | InvoiceEmailKind | EarningsEmailKind | "waitlist_guest" | "seat_invite" | ClinicMailKind | "calendar_alert_host" | "zoom_alert_host" | "renewal_reminder_host" | PollEmailKind | "follow_up_guest" | "data_request_host" | MembershipEmailKind | "referral_reward_host" | QuestionEmailKind | ProductEmailKind
   /** B22: a super admin approved, declined, suspended or reactivated the host's account. */
   | "account_review_host"
+  /** B27: one email to a guest whose payment for a booking didn't finish. */
+  | "checkout_nudge_guest"
   /** B29: a host's custom integration request, to each super admin; its status change, to the host. */
   | "integration_request_admin" | "integration_request_host";
 /** Ask a question (B19): the host hears about a new one, the guest gets the answer or the news it was declined. */
