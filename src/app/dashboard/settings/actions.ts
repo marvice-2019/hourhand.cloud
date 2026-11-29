@@ -60,6 +60,8 @@ export async function saveNoShowGuard(form: FormData): Promise<void> {
   if (!(GUARD_AFTER_CHOICES as readonly number[]).includes(after) || depositMinor === null) redirect("/dashboard/settings?error=guard_amount#no-show-guard");
   await setNoShowGuard(pool, user.id, { after, depositMinor });
   redirect("/dashboard/settings?saved=guard_on#no-show-guard");
+}
+
 /** B27: one email to a guest whose payment didn't finish, on or off. Off until the host turns it on. */
 export async function setCheckoutFollowUp(form: FormData): Promise<void> {
   const user = await requireOwnAccount();
