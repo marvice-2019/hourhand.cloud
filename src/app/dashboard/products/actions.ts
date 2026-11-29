@@ -36,6 +36,7 @@ export async function saveProductAction(form: FormData): Promise<void> {
     const p = await saveProduct(getPool(process.env.DATABASE_URL as string), user.id, {
       id, slug: String(form.get("slug") ?? ""), title: String(form.get("title") ?? ""), description: String(form.get("description") ?? ""),
       priceMinor, delivery: String(form.get("delivery") ?? ""), linkUrl: String(form.get("linkUrl") ?? ""), active: form.get("active") === "on",
+      ...(form.has("recordingOf") ? { recordingOf: String(form.get("recordingOf") ?? "") } : {}),
     }, priceMinor > 0 ? await canCharge(user.id) : true);
     anchor = `#p-${p.id}`;
   } catch (error) {

@@ -475,6 +475,15 @@ export function renderWaitlistMail(c: { guestName: string; hostName: string; eve
   });
 }
 
+/** B27: one email to a guest whose payment for a booking didn't finish, with a link back to the booking page. */
+export function renderCheckoutNudgeMail(c: { locale: Locale; guestName: string; hostName: string; hostEmail: string | null; eventName: string; url: string }): RenderedMail {
+  const l = c.locale, host = c.hostName;
+  return render(mt(l, "subjNudge", { host }), {
+    heading: mt(l, "hNudge"), intro: mt(l, "iNudge", { guest: c.guestName, event: c.eventName, host }),
+    rows: [], link: { label: mt(l, "rebook", { host }), url: c.url }, note: mt(l, "nNudge"), footer: mt(l, "fCode", { host }),
+  }, c.hostEmail ? { replyTo: c.hostEmail } : {});
+}
+
 /** B11: the code a guest enters on the booking page to prove their email, in the language they're booking in. */
 export function renderGuestEmailCode(c: { locale: Locale; code: string; guestName: string; hostName: string; eventName: string }): RenderedMail {
   const l = c.locale, host = c.hostName;

@@ -12,6 +12,7 @@ import { authEnabled } from "@/lib/auth/auth";
 import { store } from "@/lib/data";
 import { getPool } from "@/lib/data/pg-store";
 import { packagesForEventType } from "@/lib/packages/packages";
+import { recordingForEvent } from "@/lib/products/products";
 import { hostPlan } from "@/lib/billing/account";
 import { whatsappOffered } from "@/lib/whatsapp-offer";
 import { smsOffered } from "@/lib/sms/offer";
@@ -61,6 +62,8 @@ export default async function PublicEventPage({ params, searchParams }: { params
   const plan = pool ? await hostPlan(pool, host.id) : "free";
   const canSell = pool ? plan !== "free" && (await razorpayStatus(pool, await paymentAccountFor(pool, host.id))) !== null : false;
   const packages = pool && canSell ? await packagesForEventType(pool, host.id, eventType.id) : [];
+  // B29: a recording of this event on sale, for guests who can't make it live (only once the product is live).
+  const recording = pool ? await recordingForEvent(pool, host.slug, eventType.id) : null;
   // Offers on the price (never a deposit): today's campaign, a sliding scale, a code box, the first-session line.
   // Prices saved before the currency was recorded are rupees. pagePricing checks the plan; Razorpay or Stripe is the
   // booking route's business, so a Stripe host's offers show here too.
@@ -101,6 +104,14 @@ export default async function PublicEventPage({ params, searchParams }: { params
       {eventType.priceMinor === null && eventType.depositMinor !== null && (
         <p className="mt-2 max-w-xl rounded-md bg-surface p-3 text-sm text-text">
           {t(locale, "depositNote", { amount: formatAmount(eventType.depositMinor, eventType.currency), host: host.name })}
+        </p>
+      )}
+      {recording && (
+        <p className="mt-3 max-w-xl text-sm">
+          <Link href={`/${host.slug}/shop/${recording.slug}${langQuery}`} className="font-semibold text-accent underline">
+            {t(locale, "recordingAsk", { title: recording.title })}
+          </Link>
+          {recording.priceMinor > 0 && <span className="text-text-muted"> · {formatAmount(recording.priceMinor, "INR")}</span>}
         </p>
       )}
       {eventType.cancelPolicy && (
