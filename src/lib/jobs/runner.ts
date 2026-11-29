@@ -13,6 +13,7 @@ import { recordMissingFees, recordMissingStripeFees } from "../payments/fees";
 import { processStripeRefunds, reconcileStripePayments, reconcileStripePurchases, type StripeDeps } from "../payments/stripe-checkout";
 import { queueMonthlyReports } from "../earnings";
 import { pruneWaitlist } from "../waitlist";
+import { queueCheckoutNudges } from "../checkout-nudge";
 import { rollupAnalytics } from "../analytics/store";
 import { closeDuePolls } from "../polls/polls";
 import { prepareDueBriefs, prepClientFromEnv } from "../session-prep/prep";
@@ -74,6 +75,8 @@ export function startJobRunner(opts: { pool: pg.Pool; mailer: Mailer; baseUrl: s
         await lapseRequests(opts.pool, new Date()).catch((error) => console.error("[jobs] request lapse failed", error));
         if (opts.payments) await reconcilePayments({ pool: opts.pool, ...opts.payments }, new Date()).catch((error) => console.error("[jobs] payment check failed", error));
         if (opts.payments) await releaseDeposits(opts.pool, new Date()).catch((error) => console.error("[jobs] deposit release failed", error));
+        // B27: one email to guests whose payment didn't finish, for hosts who switched it on.
+        await queueCheckoutNudges(opts.pool, new Date()).catch((error) => console.error("[jobs] checkout follow-ups failed", error));
         if (opts.payments) await processRefunds({ pool: opts.pool, ...opts.payments }, new Date()).catch((error) => console.error("[jobs] refunds failed", error));
         if (opts.payments) await reconcilePurchases({ pool: opts.pool, ...opts.payments }, new Date()).catch((error) => console.error("[jobs] package check failed", error));
         // Questions past their due date (B21): remind the host a day before, close them a day after. Runs before the

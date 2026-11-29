@@ -1,4 +1,5 @@
 import type pg from "pg";
+import { CHECKOUT_NUDGE_KIND, checkoutNudgeMail } from "../checkout-nudge";
 import { hostDisplayName } from "../display-name";
 import { accessTokenFor } from "../calendar/connections";
 import type { GoogleClient } from "../calendar/google";
@@ -728,7 +729,7 @@ export async function processDueNotifications(
       continue;
     }
     // Host emails about their account rather than a booking.
-    const isAccountMail = c.kind === "calendar_alert_host" || c.kind === "zoom_alert_host" || c.kind === "renewal_reminder_host" || c.kind === "package_guest" || c.kind === "package_host" || c.kind === "invoice_guest" || c.kind === "earnings_host" || c.kind === "waitlist_guest" || c.kind === "seat_invite" || isPollKind(c.kind) || c.kind === "data_request_host" || c.kind === "membership_guest" || c.kind === "membership_host" || isClinicMail(c.kind) || c.kind === "referral_reward_host" || isQuestionKind(c.kind) || isProductKind(c.kind) || c.kind === "account_review_host" || isIntegrationRequestKind(c.kind);
+    const isAccountMail = c.kind === "calendar_alert_host" || c.kind === "zoom_alert_host" || c.kind === "renewal_reminder_host" || c.kind === "package_guest" || c.kind === "package_host" || c.kind === "invoice_guest" || c.kind === "earnings_host" || c.kind === "waitlist_guest" || c.kind === CHECKOUT_NUDGE_KIND || c.kind === "seat_invite" || isPollKind(c.kind) || c.kind === "data_request_host" || c.kind === "membership_guest" || c.kind === "membership_host" || isClinicMail(c.kind) || c.kind === "referral_reward_host" || isQuestionKind(c.kind) || isProductKind(c.kind) || c.kind === "account_review_host" || isIntegrationRequestKind(c.kind);
     if (!isAccountMail) {
       if (!r?.id) { await skip(c, "booking no longer exists"); continue; }
       const why = skipReason(c.kind, r, now);
@@ -823,6 +824,7 @@ export async function processDueNotifications(
           : c.kind === "invoice_guest" ? await renderInvoice(pool, c, opts.baseUrl)
           : c.kind === "earnings_host" ? await renderEarnings(pool, c, opts.baseUrl, now)
           : c.kind === "waitlist_guest" ? await renderWaitlist(pool, c, opts.baseUrl, now)
+          : c.kind === CHECKOUT_NUDGE_KIND ? await checkoutNudgeMail(pool, c.booking_id, opts.baseUrl)
           : c.kind === "seat_invite" ? await renderSeatInvite(pool, c, opts.baseUrl)
           : c.kind === "data_request_host" ? await renderDataRequest(pool, c, opts.baseUrl)
           : c.kind === "account_review_host" ? await renderAccountReview(pool, c, opts.baseUrl)

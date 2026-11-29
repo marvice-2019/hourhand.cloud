@@ -14,6 +14,8 @@ import { getHostI18n } from "@/lib/i18n/host/server";
 import { HOST_LOCALES, HOST_LOCALE_NAMES, hostLocaleOf } from "@/lib/i18n/host";
 import { saveNoShowGuard, setBookingLanguage, setDashboardLanguage, setSessionPrep } from "./actions";
 import { GUARD_AFTER_CHOICES, noShowGuardFor } from "@/lib/no-show-guard";
+import { setBookingLanguage, setCheckoutFollowUp, setDashboardLanguage, setSessionPrep } from "./actions";
+import { checkoutNudgeOn } from "@/lib/checkout-nudge";
 import { hostPlan } from "@/lib/billing/account";
 import { LIMITS } from "@/lib/billing/plans";
 import { getPool } from "@/lib/data/pg-store";
@@ -32,6 +34,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const prepPlan = pool ? LIMITS[await hostPlan(pool, user.id)].sessionPrep : false;
   const prepServer = prepClientFromEnv() !== null;
   const guard = pool ? await noShowGuardFor(pool, user.id) : undefined;
+  const nudge = pool ? await checkoutNudgeOn(pool, user.id) : null;
   const push = pushConfig();
   const pushDevices = pool && push ? await countSubscriptions(pool, user.id) : 0;
   const phone = isPhonePlaceholderEmail(user.email) ? formatPhone(`+${user.email.split("@")[0]}`) : undefined;
@@ -169,6 +172,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {error === "guard_amount" && <p role="alert" className="mt-2 text-sm text-danger">{t("settings.guardErrAmount")}</p>}
           {saved === "guard_on" && <p role="status" className="mt-2 text-sm text-success">{t("settings.guardSavedOn")}</p>}
           {saved === "guard_off" && <p role="status" className="mt-2 text-sm text-text">{t("settings.guardSavedOff")}</p>}
+        </Card>
+      )}
+      {nudge !== null && (
+        <Card id="checkout-follow-up" className="mt-6 max-w-xl">
+          <h2 className="font-semibold text-text">{t("settings.nudgeTitle")}</h2>
+          <p className="mt-1 text-text-muted">{t("settings.nudgeIntro")}</p>
+          <form action={setCheckoutFollowUp} className="mt-4">
+            {!nudge && <input type="hidden" name="enabled" value="on" />}
+            <p className={`text-sm ${nudge ? "text-success" : "text-text"}`}>{t(nudge ? "settings.nudgeIsOn" : "settings.nudgeIsOff")}</p>
+            <Button type="submit" variant={nudge ? "secondary" : "primary"} className="mt-2">{t(nudge ? "settings.nudgeTurnOff" : "settings.nudgeTurnOn")}</Button>
+          </form>
         </Card>
       )}
 
