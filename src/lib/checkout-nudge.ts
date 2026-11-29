@@ -42,7 +42,8 @@ export async function queueCheckoutNudges(db: Db, now: Date): Promise<number> {
        and not exists (
          select 1 from notifications n
          where n.kind = $5 and n.user_id = b.host_id and lower(n.recipient) = lower(i.email::text)
-           and n.created_at > $1::timestamptz - $4 * interval '1 millisecond')
+           -- send_at is the job's own clock (created_at is the database's), so the week is measured the same way.
+           and n.send_at > $1::timestamptz - $4 * interval '1 millisecond')
      order by b.host_id, lower(i.email::text), b.cancelled_at desc
      on conflict (dedupe_key) do nothing
      returning id`,
