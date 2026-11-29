@@ -11,6 +11,7 @@ import { hostPlan } from "@/lib/billing/account";
 import { LIMITS } from "@/lib/billing/plans";
 import { getPool } from "@/lib/data/pg-store";
 import { setPrep } from "@/lib/session-prep/prep";
+import { GUARD_AFTER_CHOICES, parseGuardRupees, setNoShowGuard } from "@/lib/no-show-guard";
 
 /** The language guests see on the host's booking pages unless they pick another. */
 export async function setBookingLanguage(form: FormData): Promise<void> {
@@ -42,4 +43,20 @@ export async function setDashboardLanguage(form: FormData): Promise<void> {
   await store.setUserHostLocale(user.id, locale);
   revalidatePath("/dashboard", "layout");
   redirect("/dashboard/settings?saved=dashboard-language");
+}
+
+/** B28: ask guests who missed this many sessions for a refundable deposit of this much, or turn it off. */
+export async function saveNoShowGuard(form: FormData): Promise<void> {
+  const user = await requireOwnAccount();
+  if (!authEnabled()) redirect("/dashboard/settings");
+  const pool = getPool(process.env.DATABASE_URL as string);
+  if (form.get("off") === "1") {
+    await setNoShowGuard(pool, user.id, null);
+    redirect("/dashboard/settings?saved=guard_off#no-show-guard");
+  }
+  const after = Number(form.get("after"));
+  const depositMinor = parseGuardRupees(form.get("amount"));
+  if (!(GUARD_AFTER_CHOICES as readonly number[]).includes(after) || depositMinor === null) redirect("/dashboard/settings?error=guard_amount#no-show-guard");
+  await setNoShowGuard(pool, user.id, { after, depositMinor });
+  redirect("/dashboard/settings?saved=guard_on#no-show-guard");
 }

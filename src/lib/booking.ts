@@ -22,6 +22,8 @@ import { approvalHoldUntil } from "./approval";
 import { hashGuestEmailCode, newGuestEmailCode } from "./guest-email-code";
 import { renderGuestEmailCode } from "./mail/templates";
 import { randomUUID } from "node:crypto";
+import { guardDeposit, noShowGuardFor } from "./no-show-guard";
+import { formatAmount } from "./money";
 
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -241,6 +243,8 @@ export interface BookingRequest {
   onBehalf: boolean;
   /** B11: the 6-digit code emailed to the guest, on an event type that checks the guest's email; null = none sent yet. */
   emailCode: string | null;
+  /** B28: the guest saw that this host asks them for a refundable deposit, and goes ahead. */
+  depositAccepted: boolean;
 }
 
 /** B11: what sends and checks guest email codes. The route passes the real mailer and server key. */
@@ -322,7 +326,7 @@ export function validateBookingRequest(input: unknown): Validation {
   if (Object.keys(fields).length > 0 || !start) return { ok: false, fields };
   return {
     ok: true,
-    value: { slug: str("slug"), event: str("event"), linkToken: linkToken || null, start, name, email, timezone: body.timezone as string, phone: phone || null, answers, idempotencyKey, weeks: weeks as number, packageToken: packageToken || null, durationMinutes: duration as number | null, guests, locale: isLocale(body.locale) ? body.locale : "en", whatsappOptIn, smsOptIn, onBehalf, emailCode: emailCode || null },
+    value: { slug: str("slug"), event: str("event"), linkToken: linkToken || null, start, name, email, timezone: body.timezone as string, phone: phone || null, answers, idempotencyKey, weeks: weeks as number, packageToken: packageToken || null, durationMinutes: duration as number | null, guests, locale: isLocale(body.locale) ? body.locale : "en", whatsappOptIn, smsOptIn, onBehalf, emailCode: emailCode || null, depositAccepted: body.depositAccepted === true },
   };
 }
 
@@ -415,6 +419,13 @@ export async function handleCreateBooking(
   // A repeated submit returns the booking it already made, before the slot re-check (which it would now fail).
   const hostBookings = await store.listBookings(host.id);
   const existing = hostBookings.find((b) => b.idempotencyKey === req.idempotencyKey);
+  // B28: a guest who has missed this host's sessions before pays a refundable deposit for a free time, when the host
+  // asks for one and can take payments. Only on the public page: the host's own links and bookings are their choice.
+  const guardMinor = payments && !req.packageToken && !req.onBehalf && !found.linkToken && eventType.priceMinor === null && eventType.depositMinor === null
+    ? guardDeposit(await noShowGuardFor(payments.pool, host.id), hostBookings, req.email) : null;
+  const guarded = guardMinor !== null && payments && (await payments.planFor(host.id)) !== "free" && await (payments.collectFor ?? payments.authFor)(host.id)
+    ? guardMinor : null;
+  if (guarded !== null && req.weeks > 1) return { status: 400, body: { error: "invalid_request", fields: { weeks: "Book one week at a time." } } };
   // What the guest pays now: the price after at most one offer (worked out and recorded by resolvePrice), or else a
   // refundable no-show deposit, which offers never touch. Paid for with a package: nothing at booking.
   const priced = !req.packageToken && eventType.priceMinor !== null && payments
@@ -426,7 +437,7 @@ export async function handleCreateBooking(
   if (priced && !priced.ok) return { status: priced.status, body: priced.body };
   // A weekly series pays every week at that per-session price in one go.
   const unitMinor = priced?.chargeMinor ?? priceFor(found.eventType, minutes);
-  const priceMinor = req.packageToken ? null : unitMinor !== null ? seriesCharge(unitMinor, req.weeks) : eventType.depositMinor;
+  const priceMinor = req.packageToken ? null : unitMinor !== null ? seriesCharge(unitMinor, req.weeks) : (eventType.depositMinor ?? guarded);
   const paymentKind = eventType.priceMinor === null ? "deposit" as const : "payment" as const;
   // A priced repeat goes through startPaidBooking below instead, so a still-held booking gets its payment details back.
   if (existing && !priceMinor) return { status: 200, body: { bookingId: existing.id, manageToken: existing.invitee.manageToken, ...pendingFlag(existing) } };
@@ -549,6 +560,10 @@ export async function handleCreateBooking(
       if (refusal) return refusal;
     }
 
+    // Asked only now, past the limiter, so the page can't be used to test cheaply which emails missed sessions.
+    if (guarded !== null && !req.depositAccepted) {
+      return { status: 409, body: { error: "deposit_required", amountMinor: guarded, currency: "INR", amount: formatAmount(guarded, "INR") } };
+    }
     if (paid && priceMinor) {
       const started = await startPaid(paid, priceMinor, 201);
       // Razorpay or Stripe alike: analytics counts it as completed only once the booking is confirmed (paid).

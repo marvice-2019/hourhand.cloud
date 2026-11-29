@@ -172,6 +172,8 @@ function DetailsForm({ slug, event, linkToken, tz, slot, questions, paid, host, 
   // Paid events: the order the server made, kept so a guest who closes Checkout can reopen it while the hold lasts.
   const [held, setHeld] = useState<{ bookingId: string; manageToken: string; payment: CheckoutPayment & { holdExpiresAt: string }; prefill: { name: string; email: string; contact?: string } } | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  // B28: the host asks this guest for a refundable deposit (after missed sessions); the next submit agrees to it.
+  const [depositAsk, setDepositAsk] = useState<string | null>(null);
   const [checkoutFailed, setCheckoutFailed] = useState(false);
   const [notPaid, setNotPaid] = useState(false);
   const [expired, setExpired] = useState(false);
@@ -189,7 +191,7 @@ function DetailsForm({ slug, event, linkToken, tz, slot, questions, paid, host, 
     setCheckoutFailed(false); setNotPaid(false);
     let result;
     try {
-      result = await payWithRazorpay(h.payment, { name: paid?.hostName ?? "", description: paid?.deposit ? t(locale, "depositDescription", { event: paid.eventName }) : paid?.eventName ?? "", prefill: h.prefill });
+      result = await payWithRazorpay(h.payment, { name: paid?.hostName ?? host.name, description: paid?.deposit ? t(locale, "depositDescription", { event: paid.eventName }) : depositAsk ? t(locale, "depositDescription", { event }) : paid?.eventName ?? "", prefill: h.prefill });
     } catch {
       setHeld(h);
       setCheckoutFailed(true);
@@ -249,7 +251,7 @@ function DetailsForm({ slug, event, linkToken, tz, slot, questions, paid, host, 
     try {
       const res = await fetch("/api/bookings", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...(linkToken ? { linkToken } : { slug, event }), start: slot, name: data.get("name"), email: data.get("email"), phone: data.get("phone") || undefined, timezone: tz, answers, idempotencyKey, ...(weeks > 1 ? { weeks } : {}), ...(duration ? { duration } : {}), ...(packageToken ? { packageToken } : {}), ...(guests.length ? { guests } : {}), ...(data.get("whatsappOptIn") ? { whatsappOptIn: true } : {}), ...(data.get("smsOptIn") ? { smsOptIn: true } : {}), ...(source ? { src: source } : {}), ...(onBehalf ? { onBehalf: true } : {}), locale, ...(offers && code.trim() ? { couponCode: code.trim() } : {}), ...(offers?.sliding && payMinor ? { payMinor } : {}), ...(sendCode ? { emailCode: emailCode.trim() } : {}) }),
+        body: JSON.stringify({ ...(linkToken ? { linkToken } : { slug, event }), start: slot, name: data.get("name"), email: data.get("email"), phone: data.get("phone") || undefined, timezone: tz, answers, idempotencyKey, ...(weeks > 1 ? { weeks } : {}), ...(duration ? { duration } : {}), ...(packageToken ? { packageToken } : {}), ...(guests.length ? { guests } : {}), ...(data.get("whatsappOptIn") ? { whatsappOptIn: true } : {}), ...(data.get("smsOptIn") ? { smsOptIn: true } : {}), ...(source ? { src: source } : {}), ...(onBehalf ? { onBehalf: true } : {}), locale, ...(offers && code.trim() ? { couponCode: code.trim() } : {}), ...(offers?.sliding && payMinor ? { payMinor } : {}), ...(sendCode ? { emailCode: emailCode.trim() } : {}), ...(depositAsk ? { depositAccepted: true } : {}) }),
       });
       const body = await res.json();
       if (res.status === 202 && body.verification === "email_code_sent") {
@@ -281,6 +283,7 @@ function DetailsForm({ slug, event, linkToken, tz, slot, questions, paid, host, 
       if (typeof body.error === "string" && body.error.startsWith("link_")) setLinkGone(body.error);
       else if (typeof body.error === "string" && body.error.startsWith("package_")) setPackageRefused(body.error);
       else if (res.status === 409 && body.error === "payments_unavailable") setUnavailable(true);
+      else if (res.status === 409 && body.error === "deposit_required" && typeof body.amount === "string") setDepositAsk(body.amount);
       else if (res.status === 409 && body.error === "weeks_unavailable") setWeeksTaken(body.unavailable ?? []);
       else if ((res.status === 409 && body.error === "attempt_expired") || res.status === 502) { freshAttempt(); setFailed(true); }
       else if (res.status === 409) { setTaken(body.nextSlots ?? []); setErrors({}); }
@@ -458,16 +461,17 @@ function DetailsForm({ slug, event, linkToken, tz, slot, questions, paid, host, 
       {failed && <p className="text-danger" role="alert">{t(locale, "failed")}</p>}
       {expired && <p className="text-danger" role="alert">{t(locale, "holdExpired")}</p>}
       {unavailable && <p className="text-danger" role="alert">{t(locale, "paymentsUnavailable", { host: paid?.hostName ?? t(locale, "thisHost") })}</p>}
+      {depositAsk && !held && <p className="rounded-md bg-warning-bg p-4 text-text" role="status">{t(locale, "depositNote", { amount: depositAsk, host: host.name })}</p>}
       {held ? (
         <div className="grid gap-2 rounded-md bg-warning-bg p-4" role="status">
           <p className="text-text">
             {t(locale, checkoutFailed ? "checkoutFailed" : notPaid ? "notPaid" : "notPaidYet")}{" "}
             {tNodes(locale, "heldUntil", { time: <LocalTime date={held.payment.holdExpiresAt} tz={tz} locale={locale} /> })}
           </p>
-          <Button type="button" loading={busy} onClick={() => { const h = held; setHeld(null); void pay(h); }}>{t(locale, "pay", { price: offers ? money(held.payment.amount) : paid?.price ?? "" })}</Button>
+          <Button type="button" loading={busy} onClick={() => { const h = held; setHeld(null); void pay(h); }}>{t(locale, "pay", { price: offers ? money(held.payment.amount) : paid?.price ?? depositAsk ?? "" })}</Button>
         </div>
       ) : (
-        <Button type="submit" loading={busy}>{busy ? t(locale, "booking") : codeSentTo !== null ? t(locale, "confirmCode") : paid ? t(locale, paid.deposit ? "continuePayDeposit" : "continuePay", { price: seriesPrice }) : packageToken ? (weeks > 1 ? t(locale, "bookSessions", { n: weeks }) : t(locale, "bookWithPackage")) : t(locale, "bookThisTime")}</Button>
+        <Button type="submit" loading={busy}>{busy ? t(locale, "booking") : codeSentTo !== null ? t(locale, "confirmCode") : depositAsk ? t(locale, "continuePayDeposit", { price: depositAsk }) : paid ? t(locale, paid.deposit ? "continuePayDeposit" : "continuePay", { price: seriesPrice }) : packageToken ? (weeks > 1 ? t(locale, "bookSessions", { n: weeks }) : t(locale, "bookWithPackage")) : t(locale, "bookThisTime")}</Button>
       )}
     </form>
   );

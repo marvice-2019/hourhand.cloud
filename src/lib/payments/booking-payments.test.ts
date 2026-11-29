@@ -1,5 +1,7 @@
 // Paid bookings against real Postgres and a fake Razorpay (only with TEST_DATABASE_URL; uses its own database <name>_bp,
 // dropped and recreated on every run).
+import { setNoShowGuard } from "../no-show-guard";
+import { formatAmount } from "../money";
 import { closeAccount } from "../data/account-lifecycle";
 import { createHmac, randomUUID } from "node:crypto";
 import pg from "pg";
@@ -558,6 +560,35 @@ describe.skipIf(!BASE)("paid bookings (Postgres)", () => {
         expect(await handleCreateBooking(store, { ...(await request()), weeks: 2 }, now(), undefined, deps(fake))).toMatchObject({ status: 400 });
       } finally {
         await pool.query("update event_types set deposit_minor = null, currency = case when price_minor is null then null else currency end where id = $1", [eventTypeId]);
+      }
+    });
+
+    it("B28: a guest who missed enough sessions is asked for the host's deposit first, then pays it", async () => {
+      await setPrice(null);
+      const email = "missed.twice@example.in";
+      for (let k = 0; k < 2; k++) {
+        const b = await store.createBooking({ eventTypeId, startAt: new Date(Date.UTC(2020, 0, 6 + k, 4, 0)), idempotencyKey: randomUUID(), invitee: { name: "Ravi", email, timezone: "Asia/Kolkata", phone: null, answers: [] } });
+        await pool.query("update invitees set no_show_at = now() where booking_id = $1", [b.id]);
+      }
+      await setNoShowGuard(pool, priya.id, { after: 2, depositMinor: 30_000 });
+      try {
+        const fake = fakeRazorpay();
+        const req = { ...(await request()), email: "Missed.Twice@example.in" };
+        expect(await handleCreateBooking(store, req, now(), undefined, deps(fake)))
+          .toEqual({ status: 409, body: { error: "deposit_required", amountMinor: 30_000, currency: "INR", amount: formatAmount(30_000, "INR") } });
+        expect(fake.state.creates).toBe(0);
+        const res = await handleCreateBooking(store, { ...req, depositAccepted: true }, now(), undefined, deps(fake));
+        expect(res.status).toBe(201);
+        const body = res.body as Created & { payment: { amount: number } };
+        expect(body.payment.amount).toBe(30_000);
+        expect((await pool.query("select kind, amount_minor from payments where booking_id = $1", [body.bookingId])).rows[0]).toEqual({ kind: "deposit", amount_minor: 30_000 });
+        // Anyone else books the free time as before; a host on Free (no payments) never asks.
+        const other = await handleCreateBooking(store, await request(), now(), undefined, deps(fake));
+        expect(other.status).toBe(201);
+        expect((other.body as Created).payment).toBeUndefined();
+        expect((await handleCreateBooking(store, { ...(await request()), email }, now(), undefined, deps(fake, { plan: "free" }))).status).toBe(201);
+      } finally {
+        await setNoShowGuard(pool, priya.id, null);
       }
     });
 
