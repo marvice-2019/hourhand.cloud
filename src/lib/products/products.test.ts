@@ -12,7 +12,7 @@ import { keyPairAuth, type HostRazorpayAuth } from "../payments/host-razorpay";
 import { razorpayOrders } from "../payments/razorpay-orders";
 import {
   confirmOrder, fileTypeFor, listOrders, MAX_DOWNLOADS, orderByToken, publicProduct, publicProducts, refundOrder, runProductJobs,
-  saveProduct, saveProductFile, startOrder, takeDownload, type ProductInput,
+  recordingForEvent, saveProduct, saveProductFile, startOrder, takeDownload, type ProductInput,
 } from "./products";
 import { handleStartOrder } from "./handlers";
 import { renderProductMail } from "../mail/templates";
@@ -252,5 +252,26 @@ describe.skipIf(!BASE)("digital products (Postgres)", () => {
     await pool.query("update users set review_status = 'pending' where id = $1", [arun.id]);
     expect(await profileOfferings(pool, "arun")).toEqual({ ask: null, products: [] });
     await pool.query("update users set review_status = 'approved' where id = $1", [arun.id]);
+  });
+
+  it("B29: sells an event's recording from its booking page, only for the host's own event and only while live", async () => {
+    const { rows: [mine] } = await pool.query("select id from event_types where user_id = $1 and kind <> 'one_off' order by created_at limit 1", [priya.id]);
+    const { rows: [theirs] } = await pool.query("select id from event_types where user_id = $1 order by created_at limit 1", [arun.id]);
+    // Someone else's event type, or a made-up id, is refused before anything is written.
+    await expect(saveProduct(pool, priya.id, product({ slug: "replay-x", title: "Replay", recordingOf: theirs.id }), true)).rejects.toMatchObject({ fields: { recordingOf: expect.any(String) } });
+    await expect(saveProduct(pool, priya.id, product({ slug: "replay-x", title: "Replay", recordingOf: "not-a-uuid" }), true)).rejects.toMatchObject({ fields: { recordingOf: expect.any(String) } });
+    const replay = await saveProduct(pool, priya.id, product({ slug: "replay", title: "Workshop replay", recordingOf: mine.id }), true);
+    expect(replay.recordingOf).toBe(mine.id);
+    // A draft isn't offered to guests yet.
+    expect(await recordingForEvent(pool, "priya", mine.id)).toBeNull();
+    await saveProduct(pool, priya.id, product({ id: replay.id, slug: "replay", title: "Workshop replay", priceMinor: 29_900, delivery: "link", linkUrl: "https://example.com/r", active: true }), true);
+    // Editing without the field keeps the link to the event.
+    expect(await recordingForEvent(pool, "priya", mine.id)).toEqual({ slug: "replay", title: "Workshop replay", priceMinor: 29_900 });
+    // One recording per event.
+    await expect(saveProduct(pool, priya.id, product({ slug: "replay-2", title: "Second", recordingOf: mine.id }), true)).rejects.toMatchObject({ fields: { recordingOf: expect.any(String) } });
+    // Another host's slug never finds it, and clearing the field unlinks it.
+    expect(await recordingForEvent(pool, "arun", mine.id)).toBeNull();
+    await saveProduct(pool, priya.id, product({ id: replay.id, slug: "replay", title: "Workshop replay", priceMinor: 29_900, delivery: "link", linkUrl: "https://example.com/r", active: true, recordingOf: "" }), true);
+    expect(await recordingForEvent(pool, "priya", mine.id)).toBeNull();
   });
 });
