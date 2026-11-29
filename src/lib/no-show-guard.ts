@@ -2,7 +2,9 @@
 // booking a free time again. It uses the deposit machinery that already exists: the deposit goes back a day after the
 // session unless the host marks another no-show, and back at once when the guest cancels in time.
 import type pg from "pg";
-import type { Booking } from "./data/types";
+import type { Invitee } from "./data/types";
+
+type WithInvitee = { invitee: Pick<Invitee, "email" | "noShowAt"> };
 
 type Db = Pick<pg.Pool, "query">;
 
@@ -23,13 +25,13 @@ export async function setNoShowGuard(db: Db, hostId: string, guard: NoShowGuard 
 }
 
 /** How many of this host's sessions the guest (by email, any case) was marked as not turning up to. */
-export function noShowCount(bookings: Pick<Booking, "invitee">[], email: string): number {
+export function noShowCount(bookings: WithInvitee[], email: string): number {
   const e = email.trim().toLowerCase();
   return bookings.filter((b) => b.invitee.email.trim().toLowerCase() === e && b.invitee.noShowAt !== null).length;
 }
 
 /** The deposit this guest must pay, or null when the guard is off or they haven't missed enough sessions. */
-export function guardDeposit(guard: NoShowGuard | null, bookings: Pick<Booking, "invitee">[], email: string): number | null {
+export function guardDeposit(guard: NoShowGuard | null, bookings: WithInvitee[], email: string): number | null {
   return guard && noShowCount(bookings, email) >= guard.after ? guard.depositMinor : null;
 }
 
