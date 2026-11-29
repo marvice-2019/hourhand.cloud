@@ -10,10 +10,10 @@ import { getPool } from "@/lib/data/pg-store";
 import type { HostKey } from "@/lib/i18n/host";
 import { getHostI18n } from "@/lib/i18n/host/server";
 import {
-  contactCounts, DAILY_CAP, freeSendLink, getAccount, listCampaigns, listLiveContacts, listTemplates, marketingAllowed, MAX_IMPORT_LINES,
+  contactCounts, DAILY_CAP, freeSendLink, getAccount, listCampaigns, listLiveContacts, listTemplates, MAX_IMPORT_LINES, termsAccepted,
   type CampaignRow, type MarketingAccount, type MarketingTemplate,
 } from "@/lib/wa-marketing/marketing";
-import { connectAction, disconnectAction, importAction, sendAction } from "./actions";
+import { acceptTermsAction, connectAction, disconnectAction, importAction, sendAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,7 @@ const RESULTS: Record<string, [HostKey, boolean]> = {
   started: ["campaigns.rStarted", true], meta: ["campaigns.rMeta", false], invalid: ["campaigns.rInvalid", false],
   consent: ["campaigns.rConsent", false], empty: ["campaigns.rEmpty", false], tooMany: ["campaigns.rTooMany", false],
   full: ["campaigns.rFull", false], params: ["campaigns.rParams", false], noContacts: ["campaigns.rNoContacts", false],
-  plan: ["campaigns.rPlan", false], notConnected: ["campaigns.rNotConnected", false], template: ["campaigns.rTemplate", false],
+  terms: ["campaigns.rTerms", false], termsAccepted: ["campaigns.rTermsAccepted", true], notConnected: ["campaigns.rNotConnected", false], template: ["campaigns.rTemplate", false],
   demo: ["campaigns.rDemo", false],
 };
 const STATUS: Record<string, HostKey> = { sending: "campaigns.sSending", done: "campaigns.sDone", cancelled: "campaigns.sCancelled" };
@@ -38,7 +38,7 @@ export default async function WhatsAppPage({ searchParams }: { searchParams: Pro
   const { t, date } = await getHostI18n();
   const pool = authEnabled() ? getPool(process.env.DATABASE_URL as string) : null;
   const baseUrl = (resolveBaseUrl() ?? "https://hourhand.cloud").replace(/\/+$/, "");
-  const allowed = pool ? await marketingAllowed(pool, user.id) : false;
+  const allowed = pool ? await termsAccepted(pool, user.id) : false;
   const [account, counts, campaigns] = pool
     ? await Promise.all([getAccount(pool, user.id), contactCounts(pool, user.id), listCampaigns(pool, user.id)])
     : [null as MarketingAccount | null, { live: 0, optedOut: 0 }, [] as CampaignRow[]];
@@ -47,7 +47,7 @@ export default async function WhatsAppPage({ searchParams }: { searchParams: Pro
   const chosen = templates?.find((x) => `${x.name}:${x.language}` === q.t) ?? null;
   const freeMessage = (q.free ?? "").slice(0, 1000);
   const from = Math.max(0, Number(q.from) || 0);
-  const free = pool && freeMessage ? await listLiveContacts(pool, user.id, PAGE, from) : [];
+  const free = pool && allowed && freeMessage ? await listLiveContacts(pool, user.id, PAGE, from) : [];
   const message = q.result ? RESULTS[q.result] : undefined;
 
   return (
@@ -60,9 +60,21 @@ export default async function WhatsAppPage({ searchParams }: { searchParams: Pro
         </p>
       )}
       {!allowed && (
-        <p className="mt-4 text-text">{t("campaigns.needsPlan")} <Link href="/dashboard/plan" className={`text-accent underline ${focusRing}`}>{t("campaigns.seePlans")}</Link></p>
+        <Card className="mt-6">
+          <h2 id="terms" className="mb-1 font-semibold text-text">{t("campaigns.termsHeading")}</h2>
+          <p className="text-text">{t("campaigns.termsBody")}</p>
+          <p className="mt-2 text-sm text-text-muted">{t("campaigns.termsRules")}</p>
+          <form action={acceptTermsAction} className="mt-4 grid gap-3">
+            <label className="flex items-start gap-2 text-text">
+              <input type="checkbox" name="agree" required className={`mt-1 ${focusRing}`} /> {t("campaigns.termsCheck")}
+            </label>
+            <div><Button type="submit" size="sm">{t("campaigns.termsAccept")}</Button></div>
+          </form>
+        </Card>
       )}
 
+      {allowed && (<>
+      <p className="mt-4 text-sm text-text-muted">{t("campaigns.termsReminder")}</p>
       <Card className="mt-6">
         <h2 id="list" className="mb-1 font-semibold text-text">{t("campaigns.listHeading")}</h2>
         <p className="text-sm text-text-muted">{t("campaigns.listCount", { live: counts.live, out: counts.optedOut })}</p>
@@ -105,6 +117,7 @@ export default async function WhatsAppPage({ searchParams }: { searchParams: Pro
           <p className="mt-3"><Link href={`/dashboard/whatsapp?${new URLSearchParams({ free: freeMessage, from: String(from + PAGE) })}#free`} className={`text-accent underline ${focusRing}`}>{t("campaigns.freeMore", { n: PAGE })}</Link></p>
         )}
       </Card>
+      </>)}
 
       {allowed && (
         <Card className="mt-6">

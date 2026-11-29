@@ -8,8 +8,8 @@ import { seed } from "../../../scripts/seed";
 import { createPgStore } from "../data/pg-store";
 import type { User } from "../data/types";
 import {
-  bodyParamCount, connectAccount, freeSendLink, contactCounts, DAILY_CAP, disconnectAccount, getAccount, handleMarketingWebhook, importContacts,
-  listCampaigns, listTemplates, PER_RUN, runCampaigns, startCampaign, unsubscribeByToken, verifyMarketingWebhook, type MarketingTemplate,
+  acceptTerms, bodyParamCount, connectAccount, freeSendLink, contactCounts, DAILY_CAP, disconnectAccount, getAccount, handleMarketingWebhook, importContacts,
+  listCampaigns, listTemplates, PER_RUN, runCampaigns, startCampaign, unsubscribeByToken, termsAccepted, TERMS_VERSION, verifyMarketingWebhook, type MarketingTemplate,
 } from "./marketing";
 
 const BASE = process.env.TEST_DATABASE_URL;
@@ -83,8 +83,9 @@ describe.skipIf(!BASE)("WhatsApp campaigns (Postgres)", () => {
     await pool?.end();
   });
   beforeEach(async () => {
-    await pool.query("delete from wa_campaigns; delete from wa_marketing_contacts; delete from wa_marketing_accounts");
-    await setPlan("solo");
+    await pool.query("delete from wa_campaigns; delete from wa_marketing_contacts; delete from wa_marketing_accounts; delete from wa_marketing_terms");
+    await setPlan("free");
+    await acceptTerms(pool, priya.id, now);
   });
 
   it("counts a template body's variables", () => {
@@ -129,16 +130,32 @@ describe.skipIf(!BASE)("WhatsApp campaigns (Postgres)", () => {
     expect(await contactCounts(pool, priya.id)).toEqual({ live: 2, optedOut: 1 });
   });
 
-  it("starts a campaign only on Solo or Duo, with a connected number and the right values", async () => {
+  it("works on the Free plan, but nothing can be added, connected, started or sent until the host agrees to the terms", async () => {
+    const meta = fakeMeta();
+    await connect(meta.fetchFn);
+    [template] = await listTemplates(pool, KEY, priya.id, meta.fetchFn, GRAPH);
+    await importContacts(pool, priya.id, "Asha, 9845012345", true, now);
+    await startCampaign(pool, priya.id, template, ["{name}", "20% off this week"], now);
+    await pool.query("update wa_marketing_terms set terms_version = 'older' where host_id = $1", [priya.id]);
+    expect(await termsAccepted(pool, priya.id)).toBe(false);
+    await expect(importContacts(pool, priya.id, "Ravi, 9845012346", true, now)).rejects.toMatchObject({ code: "terms" });
+    await expect(connect(meta.fetchFn)).rejects.toMatchObject({ code: "terms" });
+    await expect(startCampaign(pool, priya.id, template, ["{name}", "20% off this week"], now)).rejects.toMatchObject({ code: "terms" });
+    expect(await runCampaigns(deps(meta.fetchFn), now)).toEqual({ sent: 0, failed: 0, skipped: 1 });
+    expect(meta.sent).toHaveLength(0);
+    await acceptTerms(pool, priya.id, now);
+    const { rows: [row] } = await pool.query("select terms_version from wa_marketing_terms where host_id = $1", [priya.id]);
+    expect(row.terms_version).toBe(TERMS_VERSION);
+    expect(await startCampaign(pool, priya.id, template, ["{name}", "20% off this week"], now)).toMatchObject({ recipients: 1 });
+  });
+
+  it("starts a campaign only with a connected number and the right values", async () => {
     const meta = fakeMeta();
     await connect(meta.fetchFn);
     [template] = await listTemplates(pool, KEY, priya.id, meta.fetchFn, GRAPH);
     await importContacts(pool, priya.id, "Asha, 9845012345", true, now);
     await expect(startCampaign(pool, priya.id, template, ["{name}"], now)).rejects.toMatchObject({ code: "invalid" });
     await expect(startCampaign(pool, priya.id, template, ["{name}", "two\nlines"], now)).rejects.toMatchObject({ code: "invalid" });
-    await setPlan("free");
-    await expect(startCampaign(pool, priya.id, template, ["{name}", "20% off this week"], now)).rejects.toMatchObject({ code: "plan" });
-    await setPlan("duo");
     expect(await startCampaign(pool, priya.id, template, ["{name}", "20% off this week"], now)).toMatchObject({ recipients: 1 });
   });
 

@@ -8,7 +8,7 @@ import { tokenKey } from "@/lib/crypto/seal";
 import { getPool } from "@/lib/data/pg-store";
 import { isNamedError } from "@/lib/data/types";
 import {
-  connectAccount, disconnectAccount, importContacts, listTemplates, marketingAllowed, startCampaign, type MarketingError,
+  connectAccount, disconnectAccount, importContacts, acceptTerms, listTemplates, startCampaign, termsAccepted, type MarketingError,
 } from "@/lib/wa-marketing/marketing";
 
 // WhatsApp campaigns (B27). Each action checks the session itself, and every query takes the signed-in host's id.
@@ -28,13 +28,13 @@ function resultOf(error: unknown): string {
     const m = error.message;
     return m === "consent" ? "consent" : m === "empty" ? "empty" : m === "tooMany" ? "tooMany" : m === "full" ? "full" : m === "params" ? "params" : "invalid";
   }
-  return { plan: "plan", not_connected: "notConnected", no_contacts: "noContacts", meta: "meta" }[error.code];
+  return { terms: "terms", not_connected: "notConnected", no_contacts: "noContacts", meta: "meta" }[error.code];
 }
 
 export async function connectAction(form: FormData): Promise<void> {
   const user = await requireHost();
   if (!authEnabled()) back({ result: "demo" });
-  if (!(await marketingAllowed(pool(), user.id))) back({ result: "plan" });
+  if (!(await termsAccepted(pool(), user.id))) back({ result: "terms" });
   let result = "connected";
   try {
     await connectAccount(pool(), tokenKey(), user.id, {
@@ -45,6 +45,15 @@ export async function connectAction(form: FormData): Promise<void> {
     result = resultOf(error);
   }
   back({ result }, "#number");
+}
+
+/** The host agrees to the WhatsApp terms (the number-block disclaimer) before using campaigns. */
+export async function acceptTermsAction(form: FormData): Promise<void> {
+  const user = await requireHost();
+  if (!authEnabled()) back({ result: "demo" });
+  if (form.get("agree") !== "on") back({ result: "terms" }, "#terms");
+  await acceptTerms(pool(), user.id, new Date());
+  back({ result: "termsAccepted" }, "#list");
 }
 
 export async function disconnectAction(): Promise<void> {
