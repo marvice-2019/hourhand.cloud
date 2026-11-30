@@ -8,6 +8,7 @@ import { lapseRequests } from "../approval-jobs";
 import { processRefunds, reconcilePayments, releaseDeposits, type PaymentCheckDeps } from "../payments/booking-payments";
 import { reconcilePurchases } from "../packages/packages";
 import { runProductJobs } from "../products/products";
+import { runCohortJobs } from "../cohorts/cohorts";
 import { runQuestionDeadlines, runQuestionJobs } from "../questions/questions";
 import { recordMissingFees, recordMissingStripeFees } from "../payments/fees";
 import { processStripeRefunds, reconcileStripePayments, reconcileStripePurchases, type StripeDeps } from "../payments/stripe-checkout";
@@ -86,6 +87,8 @@ export function startJobRunner(opts: { pool: pg.Pool; mailer: Mailer; baseUrl: s
         if (opts.payments) await runQuestionJobs({ pool: opts.pool, ...opts.payments }, new Date()).catch((error) => console.error("[jobs] question check failed", error));
         // Digital products (B20): payments to settle, and refunded orders to pay back.
         if (opts.payments) await runProductJobs({ pool: opts.pool, ...opts.payments }, new Date()).catch((error) => console.error("[jobs] product check failed", error));
+        // Cohorts (B31): payments to settle, refunded places to pay back, and payments that landed after the last seat went.
+        if (opts.payments) await runCohortJobs({ pool: opts.pool, ...opts.payments }, new Date()).catch((error) => console.error("[jobs] cohort check failed", error));
         // WhatsApp campaigns (B27): a steady trickle per host from their own number, within the daily cap.
         if (opts.campaigns) await runCampaigns({ pool: opts.pool, key: opts.campaigns.key, baseUrl: opts.baseUrl }, new Date()).catch((error) => console.error("[jobs] WhatsApp campaigns failed", error));
         if (opts.payments) await recordMissingFees({ pool: opts.pool, ...opts.payments }, new Date()).catch((error) => console.error("[jobs] fee check failed", error));

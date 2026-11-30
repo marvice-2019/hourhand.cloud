@@ -259,6 +259,7 @@ const en = {
   offerAskCta: "Ask now",
   offerShopHeading: "Products",
   offerProductCta: "See details",
+  offerCohortHeading: "Group programs",
 };
 
 export type GuestKey = keyof typeof en;
@@ -498,6 +499,7 @@ const hi: Catalog = {
   offerAskCta: "अभी पूछें",
   offerShopHeading: "प्रोडक्ट",
   offerProductCta: "विवरण देखें",
+  offerCohortHeading: "ग्रुप प्रोग्राम",
 };
 
 const ta: Catalog = {
@@ -734,6 +736,7 @@ const ta: Catalog = {
   offerAskCta: "இப்போது கேளுங்கள்",
   offerShopHeading: "தயாரிப்புகள்",
   offerProductCta: "விவரங்களைப் பாருங்கள்",
+  offerCohortHeading: "குழு வகுப்புகள்",
 };
 
 const te: Catalog = {
@@ -970,6 +973,7 @@ const te: Catalog = {
   offerAskCta: "ఇప్పుడే అడగండి",
   offerShopHeading: "ప్రోడక్ట్‌లు",
   offerProductCta: "వివరాలు చూడండి",
+  offerCohortHeading: "గ్రూప్ ప్రోగ్రామ్‌లు",
 };
 
 const kn: Catalog = {
@@ -1206,6 +1210,7 @@ const kn: Catalog = {
   offerAskCta: "ಈಗ ಕೇಳಿ",
   offerShopHeading: "ಪ್ರಾಡಕ್ಟ್‌ಗಳು",
   offerProductCta: "ವಿವರ ನೋಡಿ",
+  offerCohortHeading: "ಗುಂಪು ಕಾರ್ಯಕ್ರಮಗಳು",
 };
 
 // Marathi (mr): DRAFT, needs native-speaker review before Hourhand is marketed in Marathi. Written from the English source.
@@ -1443,6 +1448,7 @@ const mr: Catalog = {
   offerAskCta: "आता विचारा",
   offerShopHeading: "प्रॉडक्ट्स",
   offerProductCta: "तपशील पाहा",
+  offerCohortHeading: "ग्रुप प्रोग्राम",
 };
 
 // Bengali (bn): DRAFT, needs native-speaker review before Hourhand is marketed in Bengali. Written from the English source.
@@ -1680,6 +1686,7 @@ const bn: Catalog = {
   offerAskCta: "এখনই জিজ্ঞাসা করুন",
   offerShopHeading: "প্রোডাক্ট",
   offerProductCta: "বিস্তারিত দেখুন",
+  offerCohortHeading: "গ্রুপ প্রোগ্রাম",
 };
 
 // Malayalam (ml): DRAFT, needs native-speaker review before Hourhand is marketed in Malayalam. Written from the English source.
@@ -1917,6 +1924,7 @@ const ml: Catalog = {
   offerAskCta: "ഇപ്പോൾ ചോദിക്കൂ",
   offerShopHeading: "പ്രോഡക്റ്റുകൾ",
   offerProductCta: "വിശദാംശങ്ങൾ കാണൂ",
+  offerCohortHeading: "ഗ്രൂപ്പ് പ്രോഗ്രാമുകൾ",
 };
 
 // Gujarati (gu): DRAFT, needs native-speaker review before Hourhand is marketed in Gujarati. Written from the English source.
@@ -2154,6 +2162,7 @@ const gu: Catalog = {
   offerAskCta: "હમણાં પૂછો",
   offerShopHeading: "પ્રોડક્ટ્સ",
   offerProductCta: "વિગતો જુઓ",
+  offerCohortHeading: "ગ્રુપ પ્રોગ્રામ",
 };
 
 export const CATALOGS: Record<Locale, Catalog> = { en, hi, ta, te, kn, mr, bn, ml, gu };

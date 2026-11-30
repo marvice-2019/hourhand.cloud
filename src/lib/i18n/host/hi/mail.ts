@@ -182,4 +182,9 @@ export const mail: Record<keyof typeof en, string> = {
   "mail.iIntReqDone": "आपका कस्टम इंटीग्रेशन तैयार है।",
   "mail.rIntReq": "अनुरोध",
   "mail.rIntReqNote": "टीम का नोट",
+  "mail.subjCohortSale": "{cohort} में नई जगह बुक हुई",
+  "mail.hCohortSale": "किसी ने आपका कोहोर्ट जॉइन किया",
+  "mail.iCohortSale": "{guest} ने {cohort} में जगह ली है। उन्हें तारीख़ें और जॉइन लिंक मिल गए हैं, और हर सेशन से एक दिन पहले रिमाइंडर मिलेगा।",
+  "mail.rCohort": "कोहोर्ट",
+  "mail.rSeatsLeft": "बची हुई सीटें",
 };

@@ -140,5 +140,6 @@ export const availability: Record<keyof typeof en, string> = {
   "availability.whyCalendar": "{calendar}-ல் பிஸி, {from} முதல் {to} வரை.",
   "availability.whyCalendarUnnamed": "உங்கள் நாட்காட்டி",
   "availability.whyPoll": "திறந்திருக்கும் மீட்டிங் வாக்கெடுப்புக்காக வைக்கப்பட்டுள்ளது, {from} முதல் {to} வரை.",
+  "availability.whyCohort": "உங்கள் கோஹார்ட் ஒன்றின் அமர்வுக்காக ஒதுக்கப்பட்டுள்ளது, {from} முதல் {to} வரை.",
   "availability.whyStale": "உங்கள் நாட்காட்டிகள் ஒத்திசையும் வரை மறைக்கப்பட்டுள்ளது.",
 };

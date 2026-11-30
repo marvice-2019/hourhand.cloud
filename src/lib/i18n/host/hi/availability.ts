@@ -140,5 +140,6 @@ export const availability: Record<keyof typeof en, string> = {
   "availability.whyCalendar": "{calendar} में व्यस्त, {from} से {to} तक।",
   "availability.whyCalendarUnnamed": "आपका कैलेंडर",
   "availability.whyPoll": "एक खुले मीटिंग पोल के लिए रोका गया, {from} से {to} तक।",
+  "availability.whyCohort": "आपके एक कोहोर्ट के सेशन के लिए रखा गया, {from} से {to} तक।",
   "availability.whyStale": "आपके कैलेंडर सिंक होने तक छिपा है।",
 };

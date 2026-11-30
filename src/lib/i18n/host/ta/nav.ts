@@ -55,4 +55,5 @@ export const nav: Record<keyof typeof en, string> = {
   "nav.dismiss": "மூடு",
   "nav.questions": "கேள்விகள்",
   "nav.products": "தயாரிப்புகள்",
+  "nav.cohorts": "கோஹார்ட்கள்",
 };

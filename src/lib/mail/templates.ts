@@ -743,3 +743,55 @@ export function renderIntegrationRequestHostMail(c: { status: keyof typeof REQUE
     link: { label: h(c, "mail.openInHourhand"), url: c.url }, footer: h(c, "mail.footerPlain"),
   });
 }
+
+export interface CohortMailContext {
+  hostName: string; hostEmail: string; guestName: string; guestEmail: string; cohortTitle: string; priceMinor: number;
+  /** Every session start, earliest first, and the guest's zone to show them in. */
+  sessions: Date[]; guestTimezone: string; seatsLeft: number;
+  guestUrl: string; dashboardUrl: string; hostLocale?: string | null;
+  /** The session a reminder is for. */
+  sessionStart?: Date;
+  refundReason?: "host" | "full" | null;
+}
+
+/** Cohorts (B31): the host's notice of a new place, and the guest's receipt, reminder before each session and refund notice. */
+export function renderCohortMail(kind: "cohort_sale_host" | "cohort_receipt_guest" | "cohort_reminder_guest" | "cohort_refund_guest", c: CohortMailContext): RenderedMail {
+  const footer = `Sent by Hourhand for ${c.hostName}. Reply to this email to reach them.`;
+  if (kind === "cohort_sale_host") {
+    const l = hl(c);
+    const rows: Row[] = [[h(c, "mail.rCohort"), c.cohortTitle], [h(c, "mail.rBuyer"), `${c.guestName} <${c.guestEmail}>`]];
+    if (c.priceMinor > 0) rows.push([h(c, "mail.rPaid"), hostMoney(c.priceMinor, "INR", l)]);
+    rows.push([h(c, "mail.rSeatsLeft"), String(c.seatsLeft)]);
+    return render(h(c, "mail.subjCohortSale", { cohort: c.cohortTitle }), {
+      heading: h(c, "mail.hCohortSale"), intro: h(c, "mail.iCohortSale", { guest: c.guestName, cohort: c.cohortTitle }),
+      rows, link: { label: h(c, "mail.openInHourhand"), url: c.dashboardUrl }, footer: hostFooter(c),
+    });
+  }
+  if (kind === "cohort_receipt_guest") {
+    const rows: Row[] = [["Cohort", c.cohortTitle]];
+    if (c.priceMinor > 0) rows.push(["Paid", formatAmount(c.priceMinor, "INR")]);
+    rows.push(["Dates", c.sessions.map((s) => when(s, c.guestTimezone, "12h")).join("\n")]);
+    return render(`You're in: ${c.cohortTitle} with ${c.hostName}`, {
+      heading: "Your place is confirmed",
+      intro: `Hi ${c.guestName}, you have a place in ${c.cohortTitle} with ${c.hostName}. The join link and the group link are on your page below. You'll get a reminder a day before each session.`,
+      rows, link: { label: "Open your page", url: c.guestUrl }, note: "Keep this email: the link is yours alone.", footer,
+    }, { replyTo: c.hostEmail });
+  }
+  if (kind === "cohort_reminder_guest") {
+    const start = c.sessionStart ?? c.sessions[0];
+    const n = c.sessions.findIndex((s) => s.getTime() === start.getTime()) + 1;
+    return render(`Tomorrow: ${c.cohortTitle} with ${c.hostName}`, {
+      heading: "Your next session is tomorrow",
+      intro: `Hi ${c.guestName}, session ${n} of ${c.sessions.length} of ${c.cohortTitle} is coming up. Join from your page when it starts.`,
+      rows: [["Time", when(start, c.guestTimezone, "12h")]], link: { label: "Open your page", url: c.guestUrl }, footer,
+    }, { replyTo: c.hostEmail });
+  }
+  const why = c.refundReason === "full"
+    ? `the last seat in ${c.cohortTitle} went just before your payment came through, so it's being refunded in full`
+    : `${c.hostName} refunded your place in ${c.cohortTitle}`;
+  return render(`Your ${c.cohortTitle} payment is being refunded`, {
+    heading: "Your payment is being refunded",
+    intro: `Hi ${c.guestName}, ${why}. ${formatAmount(c.priceMinor, "INR")} is going back to the way you paid; banks usually take 5 to 7 working days.`,
+    rows: [["Cohort", c.cohortTitle]], footer,
+  }, { replyTo: c.hostEmail });
+}

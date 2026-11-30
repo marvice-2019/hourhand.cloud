@@ -496,6 +496,8 @@ export interface DataStore {
   listOneOffTimes(eventTypeId: string): Promise<Date[]>;
   /** Times the host's open meeting polls hold, overlapping [from, to): blocked from other bookings like busy time. */
   listPollHolds(userId: string, from: Date, to: Date, now: Date): Promise<{ start: Date; end: Date }[]>;
+  /** Sessions of the host's cohorts (B31) overlapping [from, to): blocked from other bookings like busy time. */
+  listCohortHolds(userId: string, from: Date, to: Date): Promise<{ start: Date; end: Date }[]>;
 }
 
 /** The editable fields of an event type, already validated. */

@@ -238,7 +238,7 @@ describe.skipIf(!BASE)("digital products (Postgres)", () => {
   });
 
   it("lists a host's question offer and live products on their profile, and nothing they haven't switched on", async () => {
-    expect(await profileOfferings(pool, "arun")).toEqual({ ask: null, products: [] });
+    expect(await profileOfferings(pool, "arun")).toEqual({ ask: null, products: [], cohorts: [] });
     await saveOffer(pool, arun.id, { active: true, priceMinor: 49_900, responseDays: 3, intro: "" });
     // A draft product, and a live one with a link to deliver.
     await saveProduct(pool, arun.id, product({ slug: "draft", title: "Draft" }), true);
@@ -250,7 +250,7 @@ describe.skipIf(!BASE)("digital products (Postgres)", () => {
     expect((await profileOfferings(pool, "arun")).ask).toBeNull();
     // A host who isn't approved shows nothing, like their ask and shop pages.
     await pool.query("update users set review_status = 'pending' where id = $1", [arun.id]);
-    expect(await profileOfferings(pool, "arun")).toEqual({ ask: null, products: [] });
+    expect(await profileOfferings(pool, "arun")).toEqual({ ask: null, products: [], cohorts: [] });
     await pool.query("update users set review_status = 'approved' where id = $1", [arun.id]);
   });
 

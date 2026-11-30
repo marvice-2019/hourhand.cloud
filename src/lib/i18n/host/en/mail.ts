@@ -181,4 +181,9 @@ export const mail = {
   "mail.iIntReqDone": "Your custom integration is ready.",
   "mail.rIntReq": "Request",
   "mail.rIntReqNote": "Note from the team",
+  "mail.subjCohortSale": "New place in {cohort}",
+  "mail.hCohortSale": "Someone joined your cohort",
+  "mail.iCohortSale": "{guest} took a place in {cohort}. They have the dates and the join link, and get a reminder a day before each session.",
+  "mail.rCohort": "Cohort",
+  "mail.rSeatsLeft": "Seats left",
 } as const;

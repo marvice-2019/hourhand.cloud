@@ -9,6 +9,7 @@ import { sameGuestEmailCodeHash } from "../guest-email-code";
 import { bookingNoteAad, clientNoteAad } from "../privacy/notes";
 import { getKeepVersions, listRevisions, recordRevision, setKeepVersions } from "../privacy/note-history";
 import { pollHolds } from "../polls/holds";
+import { cohortHolds } from "../cohorts/holds";
 import { PackageUnavailableError, takeCredits } from "../packages/packages";
 import { attachMembershipCredits, checkMovedMembershipCredit, isMembershipToken, takeMembershipCredits } from "../memberships/memberships";
 import { hashLinkToken, newLinkToken } from "../links";
@@ -577,6 +578,9 @@ export function createPgStore(pool: pg.Pool, opts: { noteKey?: () => Buffer } = 
     },
     async listPollHolds(userId, from, to, now) {
       return pollHolds(pool, userId, from, to, now);
+    },
+    async listCohortHolds(userId, from, to) {
+      return cohortHolds(pool, userId, from, to);
     },
     async listOneOffTimes(eventTypeId) {
       if (!isId(eventTypeId)) return [];

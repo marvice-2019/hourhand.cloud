@@ -20,6 +20,7 @@ const items: { href: string; label: HostKey }[] = [
   { href: "/dashboard/packages", label: "nav.packages" },
   { href: "/dashboard/questions", label: "nav.questions" },
   { href: "/dashboard/products", label: "nav.products" },
+  { href: "/dashboard/cohorts", label: "nav.cohorts" },
   { href: "/dashboard/whatsapp", label: "campaigns.navLabel" },
   { href: "/dashboard/offers", label: "nav.offers" },
   { href: "/dashboard/memberships", label: "nav.memberships" },

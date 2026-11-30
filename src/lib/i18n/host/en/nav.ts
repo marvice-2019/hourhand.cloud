@@ -54,4 +54,5 @@ export const nav = {
   "nav.dismiss": "Dismiss",
   "nav.questions": "Questions",
   "nav.products": "Products",
+  "nav.cohorts": "Cohorts",
 } as const;

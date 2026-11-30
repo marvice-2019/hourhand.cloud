@@ -1,4 +1,5 @@
 import type pg from "pg";
+import { publicCohorts, type Cohort } from "./cohorts/cohorts";
 import { publicProducts, type Product } from "./products/products";
 import { publicOffer } from "./questions/questions";
 
@@ -10,13 +11,16 @@ export interface ProfileOfferings {
   ask: { priceMinor: number; responseDays: number } | null;
   /** Products on sale (B20) that have something to deliver. */
   products: Product[];
+  /** Cohorts on sale (B31) whose first session is still ahead. */
+  cohorts: Cohort[];
 }
 
-/** Both read the same public rules as their own pages, so the profile never links to a page that would 404. */
-export async function profileOfferings(db: Db, slug: string): Promise<ProfileOfferings> {
-  const [offer, shop] = await Promise.all([publicOffer(db, slug), publicProducts(db, slug)]);
+/** Each reads the same public rules as its own page, so the profile never links to a page that would 404. */
+export async function profileOfferings(db: Db, slug: string, now = new Date()): Promise<ProfileOfferings> {
+  const [offer, shop, group] = await Promise.all([publicOffer(db, slug), publicProducts(db, slug), publicCohorts(db, slug, now)]);
   return {
     ask: offer ? { priceMinor: offer.offer.priceMinor, responseDays: offer.offer.responseDays } : null,
     products: shop?.products ?? [],
+    cohorts: group?.cohorts ?? [],
   };
 }
