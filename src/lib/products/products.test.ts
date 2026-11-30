@@ -274,4 +274,33 @@ describe.skipIf(!BASE)("digital products (Postgres)", () => {
     await saveProduct(pool, priya.id, product({ id: replay.id, slug: "replay", title: "Workshop replay", priceMinor: 29_900, delivery: "link", linkUrl: "https://example.com/r", active: true, recordingOf: "" }), true);
     expect(await recordingForEvent(pool, "priya", mine.id)).toBeNull();
   });
+  it("B33: shows a struck-through original price and a sales count counted only from paid orders", async () => {
+    const live = { delivery: "link", linkUrl: "https://example.com/c", active: true };
+    // The original price has to sit above the price.
+    await expect(saveProduct(pool, arun.id, product({ slug: "course", title: "Course", priceMinor: 49_900, compareAtMinor: 49_900, ...live }), true))
+      .rejects.toMatchObject({ fields: { compareAt: expect.any(String) } });
+    await expect(saveProduct(pool, arun.id, product({ slug: "course", title: "Course", priceMinor: 49_900, compareAtMinor: Number.NaN, ...live }), true))
+      .rejects.toMatchObject({ fields: { compareAt: expect.any(String) } });
+    const c = await saveProduct(pool, arun.id, product({ slug: "course", title: "Course", priceMinor: 49_900, compareAtMinor: 99_900, showSales: true, ...live }), true);
+    expect(c).toMatchObject({ compareAtMinor: 99_900, showSales: true, paidCount: 0 });
+    // A form without the fields leaves them as they were.
+    expect(await saveProduct(pool, arun.id, product({ id: c.id, slug: "course", title: "Course", priceMinor: 49_900, ...live }), true))
+      .toMatchObject({ compareAtMinor: 99_900, showSales: true });
+    // Raising the price to the original price or above drops the original price rather than showing a discount that isn't one.
+    expect(await saveProduct(pool, arun.id, product({ id: c.id, slug: "course", title: "Course", priceMinor: 99_900, ...live }), true))
+      .toMatchObject({ compareAtMinor: null });
+    await saveProduct(pool, arun.id, product({ id: c.id, slug: "course", title: "Course", priceMinor: 49_900, compareAtMinor: 99_900, ...live }), true);
+    // Only paid orders count: pending, failed, refunding and refunded ones don't.
+    const order = (status: string, i: number) => pool.query(
+      `insert into product_orders (product_id, host_id, idempotency_key, buyer_name, buyer_email, price_minor, status)
+       values ($1, $2, $3, 'Buyer', 'b@example.in', 49900, $4)`, [c.id, arun.id, `b33-${status}-${i}`, status]);
+    for (let i = 0; i < 6; i++) await order("paid", i);
+    for (const s of ["pending", "failed", "refund_pending", "refunded"]) await order(s, 0);
+    const shop = await publicProduct(pool, "arun", "course");
+    expect(shop?.product).toMatchObject({ priceMinor: 49_900, compareAtMinor: 99_900, showSales: true, paidCount: 6 });
+    expect((await publicProducts(pool, "arun"))?.products.find((x) => x.slug === "course")?.paidCount).toBe(6);
+    // Clearing the original price (0) and switching the count off.
+    expect(await saveProduct(pool, arun.id, product({ id: c.id, slug: "course", title: "Course", priceMinor: 49_900, compareAtMinor: 0, showSales: false, ...live }), true))
+      .toMatchObject({ compareAtMinor: null, showSales: false, paidCount: 6 });
+  });
 });

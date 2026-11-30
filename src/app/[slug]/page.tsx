@@ -17,6 +17,7 @@ import { formatDate } from "@/lib/format";
 import { hostMetadata } from "@/lib/share-links";
 import { waLink } from "@/lib/whatsapp";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { ProductPrice } from "@/components/ProductPrice";
 import { resolveLocale, t } from "@/lib/i18n/guest";
 import { countPageView } from "@/lib/analytics/page-view";
 import { carryQuery } from "@/lib/analytics/source";
@@ -153,7 +154,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
                 <Link href={`/${host.slug}/shop/${pr.slug}`} className={`block rounded-lg ${focusRing}`}>
                   <Card className="h-full hover:border-border-input">
                     <h3 className="font-display text-lg text-text">{pr.title}</h3>
-                    <p className="mt-1 text-sm text-text-muted">{pr.priceMinor > 0 ? formatAmount(pr.priceMinor, "INR") : t(locale, "free")}</p>
+                    <ProductPrice product={pr} locale={locale} className="mt-1 text-sm" />
                     {pr.description && <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-text">{pr.description}</p>}
                     <span className="mt-3 inline-block font-semibold text-accent">{t(locale, "offerProductCta")}</span>
                   </Card>
