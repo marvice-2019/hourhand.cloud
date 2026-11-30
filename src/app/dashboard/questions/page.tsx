@@ -143,7 +143,7 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
                     <textarea id={`answer-${q.id}`} name="answer" maxLength={MAX_ANSWER} rows={5}
                       className={`block w-full rounded-md border border-border-input bg-card px-3 py-2 text-base text-text ${focusRing}`} />
                     <Label htmlFor={`link-${q.id}`}>{t("questions.linkLabel")}</Label>
-                    <Input id={`link-${q.id}`} name="link" type="url" maxLength={500} placeholder="https://" aria-describedby={`link-help-${q.id}`} />
+                    <Input id={`link-${q.id}`} name="link" type="url" maxLength={500} aria-describedby={`link-help-${q.id}`} />
                     <p id={`link-help-${q.id}`} className="text-sm text-text-muted">{t("questions.linkHelp")}</p>
                     <div><Button type="submit" size="sm">{t("questions.send")}</Button></div>
                   </form>

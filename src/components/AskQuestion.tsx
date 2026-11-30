@@ -64,8 +64,12 @@ export function AskQuestion({ slug, hostName, price }: { slug: string; hostName:
       if (res.status === 429) { setMessage("Too many tries from here. Try again later."); return; }
       if (!res.ok) { setMessage("Something went wrong and nothing was charged. Try again."); return; }
       // Files go up before payment, so the host sees them with the question. One that fails can be added on the question page.
-      if (uploaded.current?.token !== body.token) uploaded.current = { token: body.token, failed: files.length ? await uploadFiles(body.token, files) : 0 };
-      const failed = uploaded.current.failed;
+      let done = uploaded.current;
+      if (!done || done.token !== body.token) {
+        done = { token: body.token, failed: files.length ? await uploadFiles(body.token, files) : 0 };
+        uploaded.current = done;
+      }
+      const failed = done.failed;
       const page = `/q/${body.token}${failed ? "?result=upload_failed#files" : ""}`;
       if (!body.payment) { router.push(page); return; }
       const result = await payWithRazorpay(body.payment as CheckoutPayment, { name: hostName, description: "Your question", prefill: guest });
