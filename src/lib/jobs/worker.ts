@@ -650,14 +650,17 @@ async function renderQuestion(pool: pg.Pool, c: Claimed, baseUrl: string): Promi
   if (!m || !isQuestionKind(m[2])) return { skip: "not a question email" };
   const kind = m[2];
   const { rows: [q] } = await pool.query(
-    `select q.guest_name, q.guest_email::text as guest_email, q.question, q.answer, q.price_minor, q.due_at, q.status, q.token,
-       u.name as host_name, u.email::text as host_email, u.timezone, u.host_locale
+    `select q.guest_name, q.guest_email::text as guest_email, q.question, q.answer, q.answer_link, q.price_minor, q.due_at, q.status, q.token,
+       u.name as host_name, u.email::text as host_email, u.timezone, u.host_locale,
+       (select count(*)::int from question_files f where f.question_id = q.id and f.side = 'guest') as guest_files,
+       (select count(*)::int from question_files f where f.question_id = q.id and f.side = 'host') as answer_files
      from questions q join users u on u.id = q.host_id where q.id = $1`, [m[1]]);
   if (!q) return { skip: "question not found" };
   if (!QUESTION_WANT[kind].includes(q.status)) return { skip: `question is ${q.status}` };
   return renderQuestionMail(kind, {
     hostName: hostDisplayName(q.host_name, q.host_email), hostEmail: q.host_email, guestName: q.guest_name, guestEmail: q.guest_email, question: q.question, answer: q.answer,
     priceMinor: q.price_minor, dueAt: q.due_at, timezone: q.timezone, guestUrl: `${baseUrl}/q/${q.token}`, dashboardUrl: `${baseUrl}/dashboard/questions`, hostLocale: q.host_locale,
+    guestFiles: q.guest_files, answerFiles: q.answer_files, answerLink: q.answer_link,
   });
 }
 

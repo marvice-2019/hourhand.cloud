@@ -159,6 +159,7 @@ export const mail: Record<keyof typeof en, string> = {
   "mail.hQuestion": "आपके लिए एक नया सवाल है",
   "mail.iQuestion": "{guest} <{email}> ने आपसे एक सवाल पूछा है। Hourhand में जवाब दें, उन्हें आपका जवाब ईमेल से मिल जाएगा।",
   "mail.rQuestion": "सवाल",
+  "mail.rFiles": "संलग्न फ़ाइलें",
   "mail.rAnswerBy": "जवाब देने की आख़िरी तारीख़",
   "mail.subjQuestionDue": "{guest} के सवाल का जवाब कल तक दें",
   "mail.hQuestionDue": "एक सवाल का जवाब एक दिन में देना है",
