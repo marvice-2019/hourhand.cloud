@@ -111,7 +111,7 @@ export function startJobRunner(opts: { pool: pg.Pool; mailer: Mailer; baseUrl: s
         if (prepClient || opts.sealKey) await prepareDueBriefs(opts.pool, prepClient, new Date(), { sealKey: opts.sealKey ?? null }).catch((error) => console.error("[jobs] session prep failed", error instanceof Error ? error.message : "unknown error"));
         // A full batch means more may be due: keep going until a batch comes back short.
         for (;;) {
-          const r = await processDueNotifications(opts.pool, opts.mailer, { baseUrl: opts.baseUrl, calendar: opts.calendar, zoom: opts.zoom, whatsapp: whatsappConfig(), sms: smsConfig(), push: pushDeps() });
+          const r = await processDueNotifications(opts.pool, opts.mailer, { baseUrl: opts.baseUrl, calendar: opts.calendar, zoom: opts.zoom, whatsapp: whatsappConfig(), sms: smsConfig(), push: pushDeps(), sealKey: opts.sealKey ?? null });
           if (r.claimed < BATCH_SIZE && r.released === 0) break;
         }
         // Hosts' booking webhooks. Needs the encryption key their signing keys are sealed with; a failure stops nothing else.

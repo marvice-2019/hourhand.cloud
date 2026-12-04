@@ -42,6 +42,8 @@ import { SmsError } from "../sms/provider";
 import { renderMembership } from "../memberships/mail";
 import { isCohortKind, renderCohort } from "../cohorts/mail";
 import { reviewTarget, type ReviewAction } from "../admin/review";
+import { hostBookingSender, optedOutOfHost, sentFromHostNumber } from "../wa-marketing/bookings";
+import { DAILY_CAP } from "../wa-marketing/marketing";
 
 // Runs due rows of the notifications queue: emails, writes to the host's calendar (Google, Microsoft, iCloud) and to
 // their Zoom (a meeting per booking). Several workers can run
@@ -255,13 +257,44 @@ async function whatsappSkipReason(pool: pg.Pool, c: Claimed, cfg: WhatsAppConfig
   if (!cfg) return "WhatsApp is not configured on this server";
   if (!isWhatsAppKind(c.kind) && c.kind !== "calendar_alert_host") return "not a WhatsApp message";
   if ((await pool.query("select 1 from whatsapp_opt_outs where phone = $1", [c.recipient])).rowCount) return "guest replied STOP on WhatsApp";
+  return platformLimitReason(pool, c, now);
+}
+
+/** Hourhand's number pays for every message, so the host's plan sets a monthly limit. */
+async function platformLimitReason(pool: pg.Pool, c: Claimed, now: Date): Promise<string | null> {
   const limit = WHATSAPP_MONTHLY_LIMITS[await hostPlan(pool, c.user_id)];
   if (limit === 0) return "the host's plan doesn't include WhatsApp";
   // This calendar month in India, where the plans are sold.
   const { rows: [used] } = await pool.query(
-    `select count(*)::int as n from notifications where user_id = $1 and channel = 'whatsapp' and status = 'sent'
+    `select count(*)::int as n from notifications where user_id = $1 and channel = 'whatsapp' and status = 'sent' and sent_from is distinct from 'host'
        and sent_at >= (date_trunc('month', $2::timestamptz at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')`, [c.user_id, now]);
   return used.n >= limit ? `monthly WhatsApp limit reached (${limit})` : null;
+}
+
+type WhatsAppSender = { cfg: WhatsAppConfig; via: "hourhand" | "host"; languages: string[] | null };
+
+/**
+ * Which number a WhatsApp row goes from, or why it doesn't go (B36). A guest's booking message goes from the host's
+ * own number when they turned that on: Meta bills the host, so Hourhand's monthly plan limit doesn't apply, but the
+ * number's 24-hour cap (shared with their campaigns) does. Over that cap, or with the host's number off, it goes from
+ * Hourhand's number as before. A STOP to either number stops it; the host's calendar alert is always Hourhand's.
+ */
+async function whatsappSender(
+  pool: pg.Pool, c: Claimed, platform: WhatsAppConfig | null, sealKey: Buffer | null, now: Date, graphBaseUrl?: string,
+): Promise<WhatsAppSender | { skip: string }> {
+  let capped = false;
+  if (isWhatsAppKind(c.kind) && sealKey) {
+    const own = await hostBookingSender(pool, sealKey, c.user_id, graphBaseUrl);
+    if (own) {
+      if ((await pool.query("select 1 from whatsapp_opt_outs where phone = $1", [c.recipient])).rowCount) return { skip: "guest replied STOP on WhatsApp" };
+      if (await optedOutOfHost(pool, c.user_id, c.recipient)) return { skip: "guest opted out of the host's WhatsApp messages" };
+      if (await sentFromHostNumber(pool, c.user_id, now) < DAILY_CAP) return { cfg: own.cfg, via: "host", languages: own.languages };
+      capped = true;
+    }
+  }
+  const why = await whatsappSkipReason(pool, c, platform, now);
+  if (why) return { skip: capped ? `daily WhatsApp limit on the host's number reached (${DAILY_CAP}); ${why}` : why };
+  return { cfg: platform!, via: "hourhand", languages: null };
 }
 
 export function skipReason(kind: NotificationKind, r: ContextRow, now: Date): string | null {
@@ -691,7 +724,8 @@ function followUpLinkKey(): Buffer | null {
 }
 
 export async function processDueNotifications(
-  pool: pg.Pool, mailer: Mailer, opts: { baseUrl: string; now?: Date; limit?: number; calendar?: CalendarDeps | null; zoom?: ZoomDeps | null; whatsapp?: WhatsAppConfig | null; sms?: SmsConfig | null; push?: PushDeps | null; fetch?: typeof fetch },
+  pool: pg.Pool, mailer: Mailer, opts: { baseUrl: string; now?: Date; limit?: number; calendar?: CalendarDeps | null; zoom?: ZoomDeps | null; whatsapp?: WhatsAppConfig | null; sms?: SmsConfig | null; push?: PushDeps | null; fetch?: typeof fetch;
+    /** Opens hosts' own WhatsApp numbers (B36); without it every message goes from Hourhand's number. */ sealKey?: Buffer | null; graphBaseUrl?: string },
 ): Promise<WorkerResult> {
   const now = opts.now ?? new Date();
   const claimed = await claimDue(pool, now, opts.limit ?? BATCH_SIZE);
@@ -702,12 +736,12 @@ export async function processDueNotifications(
   const contexts = new Map(rows.map((r) => [r.notification_id as string, r as ContextRow]));
 
   // Every write checks the lease, so a worker whose lease ran out can't overwrite the next worker's result.
-  const finish = (c: Claimed, status: "sent" | "skipped" | "failed", fields: { providerId?: string; error?: string }) =>
+  const finish = (c: Claimed, status: "sent" | "skipped" | "failed", fields: { providerId?: string; error?: string; sentFrom?: "hourhand" | "host" }) =>
     pool.query(
       `update notifications set status = $3, provider_message_id = coalesce($4, provider_message_id), last_error = $5,
-         sent_at = case when $3 = 'sent' then $6::timestamptz else sent_at end, locked_until = null, updated_at = $6
+         sent_at = case when $3 = 'sent' then $6::timestamptz else sent_at end, sent_from = coalesce($7, sent_from), locked_until = null, updated_at = $6
        where id = $1 and locked_until = $2`,
-      [c.id, c.locked_until, status, fields.providerId ?? null, fields.error ?? null, now]);
+      [c.id, c.locked_until, status, fields.providerId ?? null, fields.error ?? null, now, fields.sentFrom ?? null]);
   const skip = async (c: Claimed, reason: string) => {
     await finish(c, "skipped", { error: reason });
     result.skipped++;
@@ -762,9 +796,11 @@ export async function processDueNotifications(
         continue;
       }
     }
+    let wa: WhatsAppSender | null = null;
     if (c.channel === "whatsapp") {
-      const why = await whatsappSkipReason(pool, c, opts.whatsapp ?? null, now);
-      if (why) { await skip(c, why); await queueSmsFallback(pool, c.id, now, Boolean(opts.sms)); continue; }
+      const sender = await whatsappSender(pool, c, opts.whatsapp ?? null, opts.sealKey ?? null, now, opts.graphBaseUrl);
+      if ("skip" in sender) { await skip(c, sender.skip); await queueSmsFallback(pool, c.id, now, Boolean(opts.sms)); continue; }
+      wa = sender;
     }
     if (c.channel === "sms") {
       const why = await smsSkipReason(pool, c, opts.sms ?? null, now);
@@ -787,17 +823,19 @@ export async function processDueNotifications(
       if (c.channel === "whatsapp" && c.kind === "calendar_alert_host") {
         const alert = await calendarAlertFor(pool, c);
         if ("skip" in alert) { await skip(c, alert.skip); continue; }
-        ({ id: providerId } = await sendWhatsApp(opts.whatsapp!, calendarAlertMessage(alert, c.recipient), opts.fetch));
+        ({ id: providerId } = await sendWhatsApp(wa!.cfg, calendarAlertMessage(alert, c.recipient), opts.fetch));
       } else if (c.channel === "whatsapp") {
         const message = templateMessage(c.kind as Parameters<typeof templateMessage>[0], {
           guestName: r.guest_name as string, hostName: hostDisplayName(r.host_name as string | null, r.host_email as string), eventName: r.event_name as string, startAt: new Date(r.start_at as Date),
-          guestTimezone: r.guest_timezone as string, locale: (r.guest_locale as string | null) ?? "en", manageToken: r.manage_token as string,
+          // The host's number has the Hindi templates only if they made them; otherwise its Hindi guests get English.
+          guestTimezone: r.guest_timezone as string, locale: wa!.languages && !wa!.languages.includes((r.guest_locale as string | null) ?? "en") ? "en" : (r.guest_locale as string | null) ?? "en",
+          manageToken: r.manage_token as string,
           ...(c.kind === "cancelled_guest" ? {
             refundMinor: await cancelRefundMinor(pool, r),
             refundCurrency: ((r.series_unit_minor ? r.series_currency : r.paid_currency) as string | null) ?? null,
           } : {}),
         }, c.recipient);
-        ({ id: providerId } = await sendWhatsApp(opts.whatsapp!, message, opts.fetch));
+        ({ id: providerId } = await sendWhatsApp(wa!.cfg, message, opts.fetch));
       } else if (c.channel === "push") {
         const out = await sendToHost(pool, opts.push!, c.user_id, bookingPushMessage(c.kind as Parameters<typeof bookingPushMessage>[0], {
           bookingId: r.id as string, guestName: r.guest_name as string, eventName: r.event_name as string, startAt: new Date(r.start_at as Date),
@@ -872,7 +910,7 @@ export async function processDueNotifications(
       continue;
     }
     // Recorded outside the try: a database error here must not be mistaken for a failed send and retried.
-    await finish(c, "sent", { providerId });
+    await finish(c, "sent", { providerId, ...(wa ? { sentFrom: wa.via } : {}) });
     result.sent++;
     await release(c);
   }

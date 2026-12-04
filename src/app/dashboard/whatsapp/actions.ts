@@ -10,6 +10,7 @@ import { isNamedError } from "@/lib/data/types";
 import {
   connectAccount, disconnectAccount, importContacts, acceptTerms, listTemplates, startCampaign, termsAccepted, type MarketingError,
 } from "@/lib/wa-marketing/marketing";
+import { setBookingsEnabled } from "@/lib/wa-marketing/bookings";
 
 // WhatsApp campaigns (B27). Each action checks the session itself, and every query takes the signed-in host's id.
 
@@ -91,4 +92,19 @@ export async function sendAction(form: FormData): Promise<void> {
     result = { result: resultOf(error) };
   }
   back(result, "#campaigns");
+}
+
+/** B36: booking messages from the host's own number. On rechecks the three templates with Meta first. */
+export async function bookingsAction(form: FormData): Promise<void> {
+  const user = await requireHost();
+  if (!authEnabled()) back({ result: "demo" });
+  const on = form.get("on") === "1";
+  let result = on ? "bookingsNotReady" : "bookingsOff";
+  try {
+    const r = await setBookingsEnabled(pool(), tokenKey(), user.id, on, new Date());
+    if (r.enabled) result = "bookingsOn";
+  } catch (error) {
+    result = resultOf(error);
+  }
+  back({ result }, "#bookings");
 }

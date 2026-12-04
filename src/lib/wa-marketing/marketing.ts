@@ -2,6 +2,7 @@ import type pg from "pg";
 import { seal, unseal } from "../crypto/seal";
 import { GRAPH_VERSION, isStop, sendWhatsApp, verifyWebhookSignature, WhatsAppError } from "../whatsapp-cloud";
 import { waNumber } from "../whatsapp";
+import { queueSmsFallback } from "../sms/outbox";
 
 // B27: WhatsApp campaigns (docs/specs/B27-whatsapp-campaigns.md). A Solo or Duo host connects their own WhatsApp Business
 // number on Meta's Cloud API (their account, their Meta bill), keeps a list of people who agreed to hear from them, and
@@ -54,7 +55,7 @@ const TERMS_NEEDED = "Agree to the WhatsApp terms first";
 
 interface Secrets { accessToken: string; appSecret: string }
 const aad = (hostId: string) => `wa_marketing:${hostId}`;
-const graph = (baseUrl?: string) => (baseUrl ?? "https://graph.facebook.com").replace(/\/+$/, "");
+export const graph = (baseUrl?: string) => (baseUrl ?? "https://graph.facebook.com").replace(/\/+$/, "");
 
 export interface MarketingAccount {
   wabaId: string; phoneNumberId: string; displayNumber: string | null; verifiedName: string | null; webhookToken: string; verifyToken: string;
@@ -111,7 +112,7 @@ export async function getAccount(db: Db, hostId: string): Promise<MarketingAccou
   return r ? toAccount(r) : null;
 }
 
-async function credsFor(db: Db, key: Buffer, hostId: string): Promise<AccountCreds | null> {
+export async function credsFor(db: Db, key: Buffer, hostId: string): Promise<AccountCreds | null> {
   const { rows: [r] } = await db.query("select * from wa_marketing_accounts where host_id = $1", [hostId]);
   return r ? { ...toAccount(r), ...unseal<Secrets>(key, r.credentials_sealed as Buffer, aad(hostId)) } : null;
 }
@@ -393,14 +394,31 @@ export async function handleMarketingWebhook(db: Db, key: Buffer, token: string,
       for (const m of (value.messages as { from?: unknown; type?: unknown; text?: { body?: unknown }; button?: { text?: unknown; payload?: unknown } }[] | undefined) ?? []) {
         if (typeof m.from !== "string") continue;
         const said = m.type === "text" ? m.text?.body : m.type === "button" ? (m.button?.payload ?? m.button?.text) : null;
-        if (typeof said === "string" && (isStop(said) || /^stop promotions$/i.test(said.trim()))) await optOutPhone(db, r.host_id, m.from.replace(/\D/g, ""), now);
+        if (typeof said === "string" && (isStop(said) || /^stop promotions$/i.test(said.trim()))) {
+          const phone = m.from.replace(/\D/g, "");
+          await optOutPhone(db, r.host_id, phone, now);
+          // B36: booking messages from this host's number stop too. Someone never on the list is added already opted out,
+          // so the opt-out holds for their later bookings.
+          if (/^[0-9]{8,15}$/.test(phone)) await db.query(
+            `insert into wa_marketing_contacts (host_id, phone, consent, opted_in_at, opted_out_at) values ($1, $2, $3, $4, $4)
+             on conflict (host_id, phone) do nothing`, [r.host_id, phone, "Replied STOP to the host's WhatsApp number", now]);
+          await db.query(
+            `update notifications set status = 'skipped', last_error = 'guest opted out of the host''s WhatsApp messages', updated_at = $3
+             where user_id = $1 and channel = 'whatsapp' and recipient = $2 and status = 'queued'`, [r.host_id, phone, now]);
+        }
       }
       for (const s of (value.statuses as { id?: unknown; status?: unknown; errors?: { code?: unknown }[] }[] | undefined) ?? []) {
         if (typeof s.id !== "string" || typeof s.status !== "string") continue;
         if (s.status === "failed") {
           const code = s.errors?.[0]?.code;
+          const error = `WhatsApp delivery failed${typeof code === "number" ? ` (code ${code})` : ""}`;
           await db.query("update wa_campaign_messages set status = 'failed', last_error = $3, updated_at = $4 where host_id = $1 and provider_id = $2",
-            [r.host_id, s.id, `WhatsApp delivery failed${typeof code === "number" ? ` (code ${code})` : ""}`, now]);
+            [r.host_id, s.id, error, now]);
+          // B36: a booking message from the host's number that didn't arrive goes as a text instead, if the guest ticked that.
+          const { rows: failed } = await db.query(
+            `update notifications set status = 'failed', last_error = $3, updated_at = $4
+             where user_id = $1 and channel = 'whatsapp' and provider_message_id = $2 and sent_from = 'host' returning id`, [r.host_id, s.id, error, now]);
+          for (const f of failed) await queueSmsFallback(db, f.id as string, now);
         } else if (STATUS_RANK[s.status]) {
           // Statuses can arrive out of order: never move a message back from read to delivered.
           const lower = Object.keys(STATUS_RANK).filter((k) => STATUS_RANK[k] < STATUS_RANK[s.status as string]);
