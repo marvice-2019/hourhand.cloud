@@ -97,8 +97,8 @@ export function HelpShell({ children }: { children: ReactNode }) {
             <a href={`mailto:${SUPPORT_EMAIL}`} className={footLink}>{SUPPORT_EMAIL}</a>
             <Link href="/privacy" className={footLink}>Privacy policy</Link>
             <Link href="/terms" className={footLink}>Terms of service</Link>
-            <a href="/refunds" className={footLink}>Cancellation and refunds</a>
-            <a href="/grievance" className={footLink}>Grievance officer</a>
+            <Link href="/refunds" className={footLink}>Cancellation and refunds</Link>
+            <Link href="/grievance" className={footLink}>Grievance officer</Link>
           </nav>
         </div>
         <div className="mx-auto max-w-6xl px-4 pb-8 text-xs text-text-muted">© {new Date().getFullYear()} Marvice Media Private Limited, Bengaluru, India</div>
