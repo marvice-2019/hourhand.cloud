@@ -55,7 +55,7 @@ export class ProductInputError extends Error {
 
 const PRODUCT_COLUMNS = `p.id, p.slug, p.title, p.description, p.price_minor, p.delivery, p.link_url, p.active, p.recording_of,
   p.compare_at_minor, p.show_sales, f.filename as file_name, f.size_bytes as file_size,
-  (select count(*) from product_orders o where o.product_id = p.id and o.status = 'paid')::int as paid_count`;
+  (select count(*) from product_orders o where o.product_id = p.id and o.status = 'paid' and o.idempotency_key not like 'package:%')::int as paid_count`;
 const toProduct = (r: Record<string, unknown>): Product => ({
   id: r.id as string, slug: r.slug as string, title: r.title as string, description: (r.description as string | null) ?? null,
   priceMinor: r.price_minor as number, currency: "INR", delivery: r.delivery as Delivery, linkUrl: (r.link_url as string | null) ?? null,
