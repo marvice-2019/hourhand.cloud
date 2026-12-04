@@ -55,4 +55,10 @@ export const nav = {
   "nav.questions": "Questions",
   "nav.products": "Products",
   "nav.cohorts": "Cohorts",
+  "nav.groupScheduling": "Scheduling",
+  "nav.groupClients": "Clients",
+  "nav.groupSell": "Sell",
+  "nav.groupGrow": "Grow",
+  "nav.groupAccount": "Account",
+  "nav.viewPage": "View your page",
 } as const;

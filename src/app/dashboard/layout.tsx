@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { MobileMenu, NavLinks } from "@/components/DashboardNav";
+import { MobileMenu, NavLinks, SidebarAccount } from "@/components/DashboardNav";
 import { PwaInstall } from "@/components/PwaInstall";
 import { SyncLight } from "@/components/SyncLight";
 import { focusRing } from "@/components/ui/focus";
@@ -38,22 +38,24 @@ export default async function DashboardLayout({ children }: { children: React.Re
       Hourhand
     </Link>
   );
+  const account = <SidebarAccount name={user.name} slug={user.slug} />;
   return (
     <HostI18nProvider locale={locale}>
     <div lang={locale} className="min-h-dvh lg:flex">
       <a href="#main" className={`sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-20 focus:rounded-md focus:bg-card focus:p-3 ${focusRing}`}>
         {t("nav.skip")}
       </a>
-      <aside className="hidden border-r border-border bg-surface p-4 lg:block lg:w-(--hh-sidebar) lg:shrink-0">
-        {brand}
-        <nav aria-label={t("nav.main")} className="mt-6">
+      <aside className="hidden border-r border-border bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-(--hh-sidebar) lg:shrink-0 lg:flex-col">
+        <div className="flex min-h-(--hh-header) items-center px-4">{brand}</div>
+        <nav aria-label={t("nav.main")} className="flex-1 overflow-y-auto px-3 pb-4 pt-2">
           <NavLinks acting={acting} />
         </nav>
+        <div className="px-3 pb-3">{account}</div>
       </aside>
       <div className="min-w-0 flex-1">
         <header className="relative flex min-h-(--hh-header) items-center justify-between gap-3 border-b border-border px-4 lg:justify-end lg:px-8">
           <div className="flex items-center gap-2 lg:hidden">
-            <MobileMenu acting={acting} />
+            <MobileMenu acting={acting} brand={brand} footer={account} />
             {brand}
           </div>
           <div className="flex items-center gap-2">
