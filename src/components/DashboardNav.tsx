@@ -38,6 +38,7 @@ const ICONS = {
   card: <path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM2 10h20" />,
   sliders: <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />,
   external: <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3" />,
+  lifebuoy: <path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.9 4.9l4.3 4.3M14.8 14.8l4.3 4.3M14.8 9.2l4.3-4.3M4.9 19.1l4.3-4.3" />,
 };
 type IconName = keyof typeof ICONS;
 
@@ -104,12 +105,13 @@ const groups: { heading: HostKey; items: Item[] }[] = [
       { href: "/dashboard/practice", label: "nav.practice", icon: "building" },
       { href: "/dashboard/plan", label: "nav.plan", icon: "card" },
       { href: "/dashboard/settings", label: "nav.settings", icon: "sliders" },
+      { href: "/help", label: "nav.help", icon: "lifebuoy" },
     ],
   },
 ];
 
 /** Pages a Duo second person can use while managing the owner's account; the rest stay the owner's alone. */
-const SHARED = new Set(["/dashboard/bookings", "/dashboard/clients", "/dashboard/feedback", "/dashboard/profile", "/dashboard/event-types", "/dashboard/links", "/dashboard/polls", "/dashboard/get-booked", "/dashboard/packages", "/dashboard/availability"]);
+const SHARED = new Set(["/help", "/dashboard/bookings", "/dashboard/clients", "/dashboard/feedback", "/dashboard/profile", "/dashboard/event-types", "/dashboard/links", "/dashboard/polls", "/dashboard/get-booked", "/dashboard/packages", "/dashboard/availability"]);
 
 /** One sidebar row: 44px tall on touch screens, compact from 1024px. */
 const row = `flex min-h-11 items-center gap-3 rounded-md px-3 text-sm lg:min-h-9 ${focusRing}`;
