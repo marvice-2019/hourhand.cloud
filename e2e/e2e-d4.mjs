@@ -59,7 +59,7 @@ const pool = new pg.Pool({ connectionString: databaseUrl });
 const { rows: [priya] } = await pool.query("select id, email from users where slug = 'priya'");
 const framing = (res) => `${res.headers.get("x-frame-options") ?? ""}|${res.headers.get("content-security-policy") ?? ""}`;
 
-for (const path of ["/dashboard/bookings", "/sign-in", "/api/health", "/"]) {
+for (const path of ["/dashboard/bookings", "/sign-in", "/sign-up", "/api/health", "/"]) {
   const res = await get(path);
   check(/DENY/.test(framing(res)) && /frame-ancestors 'none'/.test(framing(res)), `${path} can't be framed by another site`);
 }
