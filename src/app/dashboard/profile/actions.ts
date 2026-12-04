@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { authEnabled } from "@/lib/auth/auth";
-import { requireHost } from "@/lib/auth/session";
+import { requireHost, requireOwnAccount } from "@/lib/auth/session";
 import { getPool } from "@/lib/data/pg-store";
 import { isNamedError } from "@/lib/data/types";
 import { getHostI18n } from "@/lib/i18n/host/server";
@@ -66,9 +66,12 @@ export async function removePhotoAction(): Promise<void> {
 
 const sayListing = translator(LISTING_MESSAGES, { field: "profile.errListingField" });
 
-/** B35: the "List me in Hourhand search" switch and its field. Only ever the signed-in host's own row. */
+/**
+ * B35: the "List me in Hourhand search" switch and its field. Only ever the signed-in person's own row: a Duo second
+ * person managing someone else's account can't put that owner in the public directory.
+ */
 export async function saveListingAction(_prev: ProfileFormState, form: FormData): Promise<ProfileFormState> {
-  const user = await requireHost();
+  const user = await requireOwnAccount();
   const { t } = await getHostI18n();
   if (!authEnabled()) return { status: "error", errors: { form: t("profile.errDemo") } };
   const v = validateListing({ listed: form.get("listed"), field: form.get("field") });

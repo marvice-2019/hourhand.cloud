@@ -5,10 +5,18 @@ import { LISTING_MESSAGES } from "@/lib/marketplace/marketplace";
 
 const priya = { id: "00000000-0000-4000-8000-000000000001", email: "priya@example.in", name: "Priya", slug: "priya", timezone: "Asia/Kolkata", locale: "en" };
 const queries: { sql: string; params: unknown[] }[] = [];
+const owner = { ...priya, id: "00000000-0000-4000-8000-000000000003", email: "owner@example.in", name: "Owner", slug: "owner" };
 let signedIn = true;
+// Set while Priya, as a Duo second person, manages the owner's account: requireHost then returns the owner.
+let acting = false;
 
 vi.mock("@/lib/auth/session", () => ({
-  requireHost: async () => { if (!signedIn) throw new Error("NEXT_REDIRECT /sign-in"); return priya; },
+  requireHost: async () => { if (!signedIn) throw new Error("NEXT_REDIRECT /sign-in"); return acting ? owner : priya; },
+  requireOwnAccount: async () => {
+    if (!signedIn) throw new Error("NEXT_REDIRECT /sign-in");
+    if (acting) throw new Error("NEXT_REDIRECT /dashboard/bookings");
+    return priya;
+  },
 }));
 vi.mock("@/lib/auth/auth", () => ({ authEnabled: () => true }));
 vi.mock("@/lib/data/pg-store", () => ({ getPool: () => ({ query: async (sql: string, params: unknown[]) => { queries.push({ sql, params }); return { rows: [] }; } }) }));
@@ -23,7 +31,7 @@ const form = (fields: Record<string, string>) => {
 };
 
 describe("saveListingAction", () => {
-  beforeEach(() => { queries.length = 0; signedIn = true; });
+  beforeEach(() => { queries.length = 0; signedIn = true; acting = false; });
 
   it("switches the listing on for the signed-in host only, ignoring any id in the form", async () => {
     const other = "00000000-0000-4000-8000-000000000002";
@@ -47,6 +55,12 @@ describe("saveListingAction", () => {
 
   it("writes nothing for someone who isn't signed in", async () => {
     signedIn = false;
+    await expect(saveListingAction({ status: "idle" }, form({ listed: "on", field: "career" }))).rejects.toThrow();
+    expect(queries).toEqual([]);
+  });
+
+  it("refuses a second person managing someone else's account, so they can't list the owner", async () => {
+    acting = true;
     await expect(saveListingAction({ status: "idle" }, form({ listed: "on", field: "career" }))).rejects.toThrow();
     expect(queries).toEqual([]);
   });

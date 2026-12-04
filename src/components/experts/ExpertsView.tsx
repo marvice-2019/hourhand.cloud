@@ -84,7 +84,12 @@ export async function ExpertsView({ field, searchParams }: { field: ListingField
       <section aria-labelledby="experts-results" className="mt-8">
         <h2 id="experts-results" className="sr-only">Results</h2>
         <p role="status" className="text-sm text-text-muted">{total === 1 ? "1 expert" : `${total} experts`}{q ? ` for “${q}”` : ""}</p>
-        {experts.length === 0 ? (
+        {experts.length === 0 && total > 0 ? (
+          <div className="mt-4 rounded-xl border border-border bg-card p-8 text-center">
+            <p className="font-display text-lg text-text">No more results</p>
+            <Link href={href(field, q, pages)} className={`mt-4 inline-flex min-h-11 items-center rounded-md font-semibold text-accent underline ${focusRing}`}>Back to the last page</Link>
+          </div>
+        ) : experts.length === 0 ? (
           <div className="mt-4 rounded-xl border border-border bg-card p-8 text-center">
             <p className="font-display text-lg text-text">No experts found</p>
             <p className="mt-1 text-text-muted">{q || field ? "Try other words, or look in all fields." : "Nobody is listed yet. Check back soon."}</p>
@@ -97,7 +102,7 @@ export async function ExpertsView({ field, searchParams }: { field: ListingField
         )}
         {pages > 1 && (
           <nav aria-label="Pages" className="mt-8 flex items-center justify-between gap-4">
-            {page > 1 ? <Link href={href(field, q, page - 1)} rel="prev" className={`inline-flex min-h-11 items-center rounded-md border border-border-input bg-card px-4 font-semibold text-text hover:bg-surface ${focusRing}`}>Previous</Link> : <span />}
+            {page > 1 ? <Link href={href(field, q, Math.min(page - 1, pages))} rel="prev" className={`inline-flex min-h-11 items-center rounded-md border border-border-input bg-card px-4 font-semibold text-text hover:bg-surface ${focusRing}`}>Previous</Link> : <span />}
             <span className="text-sm text-text-muted">Page {Math.min(page, pages)} of {pages}</span>
             {page < pages ? <Link href={href(field, q, page + 1)} rel="next" className={`inline-flex min-h-11 items-center rounded-md border border-border-input bg-card px-4 font-semibold text-text hover:bg-surface ${focusRing}`}>Next</Link> : <span />}
           </nav>

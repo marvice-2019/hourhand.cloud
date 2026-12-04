@@ -72,6 +72,25 @@ describe.skipIf(!BASE)("expert directory (Postgres)", () => {
       await profile(u, { headline: "Career coach", listed: true, field: "career" });
       await service(u, "Coaching", "coaching", { price: 50000 });
     }
+    // Paid questions add to what a host can be paid for, but never a title to the card.
+    await pool.query("insert into question_offers (host_id, active, price_minor) values ($1, true, 300000)", [priya]);
+    // Listed, but only things the public page doesn't offer: a one-off link, a cohort that already started, a cohort with
+    // no join link, a paused cohort, a switched-off product and a switched-off question offer.
+    const ghost = await host("ghost", { name: "Ghost Coach" });
+    await profile(ghost, { headline: "Career coach", listed: true, field: "career" });
+    await pool.query("insert into event_types (user_id, name, slug, duration_minutes, price_minor, currency, kind) values ($1, 'One-off chat', 'oneoff', 30, 10000, 'INR', 'one_off')", [ghost]);
+    const cohort = async (slug: string, title: string, o: { joinUrl?: string | null; active?: boolean; startsAt: Date }) => {
+      const { rows: [c] } = await pool.query(
+        "insert into cohorts (host_id, slug, title, price_minor, seat_limit, duration_minutes, join_url, active) values ($1, $2, $3, 20000, 10, 60, $4, $5) returning id",
+        [ghost, slug, title, o.joinUrl === undefined ? "https://meet.example/x" : o.joinUrl, o.active ?? true]);
+      await pool.query("insert into cohort_sessions (cohort_id, starts_at) values ($1, $2)", [c.id, o.startsAt]);
+    };
+    const day = 86_400_000;
+    await cohort("past", "Past bootcamp", { startsAt: new Date(now.getTime() - day) });
+    await cohort("nolink", "Linkless bootcamp", { joinUrl: null, startsAt: new Date(now.getTime() + day) });
+    await cohort("paused", "Paused bootcamp", { active: false, startsAt: new Date(now.getTime() + day) });
+    await pool.query("insert into digital_products (host_id, title, slug, price_minor, delivery, link_url, active) values ($1, 'Old ebook', 'old', 100, 'link', 'https://example.com/y', false)", [ghost]);
+    await pool.query("insert into question_offers (host_id, active, price_minor) values ($1, false, 100)", [ghost]);
     // Listed and bookable, but no name to show.
     const nameless = await host("nameless", { name: "  " });
     await profile(nameless, { headline: "Career coach", listed: true, field: "career" });
@@ -138,7 +157,16 @@ describe.skipIf(!BASE)("expert directory (Postgres)", () => {
     expect(await slugs({ field: "career", query: "sql" })).toEqual([]);
   });
 
-  it("pages 24 at a time", async () => {
+  it("doesn't list a host for one-off links, past, linkless or paused cohorts, or switched-off products and questions", async () => {
+    expect(await slugs({ field: "career" })).toEqual(["priya"]);
+    for (const title of ["One-off chat", "Past bootcamp", "Linkless bootcamp", "Paused bootcamp", "Old ebook", "Ghost"]) {
+      expect(await slugs({ query: title })).toEqual([]);
+    }
+  });
+
+  it("pages 24 at a time, and still counts every match on a page past the end", async () => {
     expect(await slugs({ page: 2 })).toEqual([]);
+    expect(await searchExperts(pool, { page: 2 }, now)).toEqual({ experts: [], total: 2 });
+    expect((await searchExperts(pool, { page: 1 }, now)).total).toBe(2);
   });
 });
