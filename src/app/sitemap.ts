@@ -8,7 +8,10 @@ const base = (process.env.BETTER_AUTH_URL ?? "https://hourhand.cloud").replace(/
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: `${base}/`, changeFrequency: "weekly", priority: 1 },
+    ...["features", "how-it-works", "pricing", "compare", "faq"].map((page) => ({ url: `${base}/${page}`, changeFrequency: "monthly" as const, priority: 0.9 })),
+    ...["calendar-sync", "booking-rules", "languages", "reminders", "payments", "booking-page"].map((page) => ({ url: `${base}/features/${page}`, changeFrequency: "monthly" as const, priority: 0.8 })),
     ...["coaches", "tutors", "therapists"].map((page) => ({ url: `${base}/${page}`, changeFrequency: "monthly" as const, priority: 0.8 })),
+    ...["about", "contact", "roadmap"].map((page) => ({ url: `${base}/${page}`, changeFrequency: "monthly" as const, priority: 0.5 })),
     { url: `${base}/experts`, changeFrequency: "daily", priority: 0.8 },
     ...LISTING_FIELDS.map((f) => ({ url: `${base}/experts/${f.slug}`, changeFrequency: "daily" as const, priority: 0.6 })),
     { url: `${base}/help`, changeFrequency: "weekly", priority: 0.7 },
