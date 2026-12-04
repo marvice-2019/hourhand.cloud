@@ -108,7 +108,7 @@ export function BookingFlow({ slug, event, bookingWindowDays, questions, paid = 
     <>
       <div hidden={picked !== null}>
         {choosing && (
-          <fieldset className={card ? "mx-6 mt-6" : "mt-6"}>
+          <fieldset className={card ? "mx-6 my-6" : "mt-6"}>
             <legend className="font-semibold text-text">{t(locale, "pickLength")}</legend>
             <div className="mt-2 flex flex-wrap gap-2">
               {durations.map((d) => (
