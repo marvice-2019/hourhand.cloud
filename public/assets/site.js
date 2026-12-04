@@ -7,6 +7,10 @@
   // Year in footer
   $$("[data-year]").forEach(function (el) { el.textContent = String(new Date().getFullYear()); });
 
+  // The homepage used to hold every section; old links to its #anchors now open the page that section moved to.
+  var moved = { "#features": "/features", "#how": "/how-it-works", "#pricing": "/pricing", "#compare": "/compare", "#faq": "/faq" };
+  if (location.pathname === "/" && moved[location.hash]) { location.replace(moved[location.hash]); return; }
+
   // Mobile menu
   var menuBtn = $("[data-menu]");
   var nav = $("#site-nav");

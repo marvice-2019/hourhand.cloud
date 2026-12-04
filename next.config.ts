@@ -7,7 +7,11 @@ const NO_FRAMING = [{ key: "X-Frame-Options", value: "DENY" }, { key: "Content-S
 
 // Marketing pages are static files in public/site, served at clean URLs. They are rewritten before the filesystem
 // and dynamic routes so a host slug can never shadow them (the slugs are also reserved in src/lib/auth/slug.ts).
-const SITE_PAGES = ["coaches", "tutors", "therapists", "refunds", "grievance"];
+const FEATURE_PAGES = ["calendar-sync", "booking-rules", "languages", "reminders", "payments", "booking-page"].map((page) => `features/${page}`);
+const SITE_PAGES = [
+  "coaches", "tutors", "therapists", "refunds", "grievance",
+  "features", ...FEATURE_PAGES, "how-it-works", "pricing", "compare", "roadmap", "faq", "about", "contact",
+];
 // "/" itself is src/app/route.ts: it redirects signed-in hosts to the dashboard and serves public/site/index.html to everyone else.
 
 const nextConfig: NextConfig = {

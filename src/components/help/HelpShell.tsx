@@ -87,10 +87,11 @@ export function HelpShell({ children }: { children: ReactNode }) {
           </nav>
           <nav aria-label="Product" className="flex flex-col gap-2">
             <p className="text-sm font-semibold text-text">Product</p>
-            <Link href="/" className={footLink}>Home</Link>
-            <Link href="/#pricing" className={footLink}>Pricing</Link>
+            <Link href="/features" className={footLink}>Features</Link>
+            <Link href="/pricing" className={footLink}>Pricing</Link>
             <Link href="/experts" className={footLink}>Find an expert</Link>
-            <Link href="/sign-up" className={footLink}>Start free</Link>
+            <Link href="/about" className={footLink}>About us</Link>
+            <Link href="/contact" className={footLink}>Contact</Link>
           </nav>
           <nav aria-label="Support and legal" className="flex flex-col gap-2">
             <p className="text-sm font-semibold text-text">Support</p>

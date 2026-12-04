@@ -513,3 +513,25 @@ ul,ol{margin:0;padding:0;list-style:none}
 .lp-foot a:hover{color:var(--rust)}
 .lp-foot .foot-cols b{color:var(--ink)}
 .lp-foot .foot-bot{border-top-color:var(--line)}
+
+/* Inner pages: a shorter page head, cards that link out, help links and plain prose */
+.lp-page{padding-bottom:8px}
+.lp-page .lp-title{font-size:clamp(2rem,4.6vw,3.4rem)}
+.lp-crumb{font-size:.92rem}
+.lp-crumb a{color:var(--muted)}
+.lp-crumb a:hover{color:var(--rust)}
+.lp-crumb a::before{content:"\2190\00a0"}
+.lp-cardlink{color:var(--ink);text-decoration:none}
+.lp-cardlink::after{content:"\00a0\2192";color:var(--rust)}
+.lp-cardlink:hover{color:var(--rust)}
+.lp-links2 li{position:relative}
+.lp-links2 li:hover{border-color:var(--rust)}
+.lp-helpbox{border:1px solid var(--line);border-radius:22px;padding:28px;background:var(--cream)}
+.lp-helpbox ul{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-wrap:wrap;gap:10px 24px}
+.lp-helpbox a{color:var(--rust);font-weight:500}
+.lp-prose{max-width:46em;display:flex;flex-direction:column;gap:16px}
+.lp-prose p{color:var(--muted);line-height:1.7}
+.lp-prose h2{margin-top:16px}
+.lp-prose a,.lp-cards2 p a{color:var(--rust);font-weight:500}
+.lp-company{margin-top:48px}
+.lp-links a[aria-current="page"]{color:var(--ink);background:var(--sand)}
