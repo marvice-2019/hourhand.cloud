@@ -27,8 +27,11 @@ async function canCharge(hostId: string): Promise<boolean> {
 export async function saveProductAction(form: FormData): Promise<void> {
   const user = await requireHost();
   if (!authEnabled()) back("demo");
-  const rupees = String(form.get("price") ?? "").trim() || "0";
-  const priceMinor = /^\d{1,6}(\.\d{1,2})?$/.test(rupees) ? Math.round(Number(rupees) * 100) : Number.NaN;
+  const minor = (name: string) => {
+    const rupees = String(form.get(name) ?? "").trim() || "0";
+    return /^\d{1,6}(\.\d{1,2})?$/.test(rupees) ? Math.round(Number(rupees) * 100) : Number.NaN;
+  };
+  const priceMinor = minor("price");
   const id = String(form.get("id") ?? "") || undefined;
   let result = "saved";
   let anchor = "";
@@ -37,6 +40,9 @@ export async function saveProductAction(form: FormData): Promise<void> {
       id, slug: String(form.get("slug") ?? ""), title: String(form.get("title") ?? ""), description: String(form.get("description") ?? ""),
       priceMinor, delivery: String(form.get("delivery") ?? ""), linkUrl: String(form.get("linkUrl") ?? ""), active: form.get("active") === "on",
       ...(form.has("recordingOf") ? { recordingOf: String(form.get("recordingOf") ?? "") } : {}),
+      // B33: both fields are on every product form; a form without them leaves them as they are.
+      ...(form.has("compareAt") ? { compareAtMinor: minor("compareAt") } : {}),
+      ...(form.has("salesShown") ? { showSales: form.get("showSales") === "on" } : {}),
     }, priceMinor > 0 ? await canCharge(user.id) : true);
     anchor = `#p-${p.id}`;
   } catch (error) {

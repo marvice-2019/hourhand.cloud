@@ -17,6 +17,7 @@ import { formatDate } from "@/lib/format";
 import { hostMetadata } from "@/lib/share-links";
 import { waLink } from "@/lib/whatsapp";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { ProductPrice } from "@/components/ProductPrice";
 import { resolveLocale, t } from "@/lib/i18n/guest";
 import { countPageView } from "@/lib/analytics/page-view";
 import { carryQuery } from "@/lib/analytics/source";
@@ -111,8 +112,8 @@ export default async function ProfilePage({ params, searchParams }: Props) {
           <p className="mt-2 whitespace-pre-line text-text">{p.bio}</p>
         </section>
       )}
-      {/* No public event type: say so, unless a question or a product is on offer below, which is then the page. */}
-      {(eventTypes.length > 0 || !(offerings?.ask || offerings?.products.length)) && (
+      {/* No public event type: say so, unless a question, a product or a cohort is on offer below, which is then the page. */}
+      {(eventTypes.length > 0 || !(offerings?.ask || offerings?.products.length || offerings?.cohorts.length)) && (
       <section aria-labelledby="services" className="mt-8">
         <h2 id="services" className="font-display text-lg text-text">{t(locale, p?.bio || p?.headline ? "services" : "bookATime")}</h2>
         <p className="mt-1 text-text-muted">{t(locale, eventTypes.length > 0 ? "pickService" : "noTimesLeft")}</p>
@@ -153,8 +154,27 @@ export default async function ProfilePage({ params, searchParams }: Props) {
                 <Link href={`/${host.slug}/shop/${pr.slug}`} className={`block rounded-lg ${focusRing}`}>
                   <Card className="h-full hover:border-border-input">
                     <h3 className="font-display text-lg text-text">{pr.title}</h3>
-                    <p className="mt-1 text-sm text-text-muted">{pr.priceMinor > 0 ? formatAmount(pr.priceMinor, "INR") : t(locale, "free")}</p>
+                    <ProductPrice product={pr} locale={locale} className="mt-1 text-sm" />
                     {pr.description && <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-text">{pr.description}</p>}
+                    <span className="mt-3 inline-block font-semibold text-accent">{t(locale, "offerProductCta")}</span>
+                  </Card>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {offerings && offerings.cohorts.length > 0 && (
+        <section aria-labelledby="cohorts" className="mt-8">
+          <h2 id="cohorts" className="font-display text-lg text-text">{t(locale, "offerCohortHeading")}</h2>
+          <ul className="mt-4 grid gap-4 md:grid-cols-2">
+            {offerings.cohorts.map((c) => (
+              <li key={c.id}>
+                <Link href={`/${host.slug}/cohorts/${c.slug}`} className={`block rounded-lg ${focusRing}`}>
+                  <Card className="h-full hover:border-border-input">
+                    <h3 className="font-display text-lg text-text">{c.title}</h3>
+                    <p className="mt-1 text-sm text-text-muted">{c.priceMinor > 0 ? formatAmount(c.priceMinor, "INR") : t(locale, "free")}</p>
+                    {c.description && <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-text">{c.description}</p>}
                     <span className="mt-3 inline-block font-semibold text-accent">{t(locale, "offerProductCta")}</span>
                   </Card>
                 </Link>

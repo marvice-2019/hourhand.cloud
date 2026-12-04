@@ -44,6 +44,9 @@ const en = {
   pickService: "Pick one to see open times.",
   minutes: "{n} min",
   free: "Free",
+  wasPrice: "Was {price}",
+  savePercent: "Save {n}%",
+  soldCount: "{n} sold",
   seeTimes: "See times",
   language: "Language",
   depositNote: "Free, with a {amount} refundable deposit to hold your time. It comes back to you a day after the session, or when you cancel in time. {host} keeps it only if you don't turn up.",
@@ -259,6 +262,7 @@ const en = {
   offerAskCta: "Ask now",
   offerShopHeading: "Products",
   offerProductCta: "See details",
+  offerCohortHeading: "Group programs",
 };
 
 export type GuestKey = keyof typeof en;
@@ -284,6 +288,9 @@ const hi: Catalog = {
   pickService: "खाली समय देखने के लिए एक चुनें।",
   minutes: "{n} मिनट",
   free: "मुफ़्त",
+  wasPrice: "पहले {price}",
+  savePercent: "{n}% की बचत",
+  soldCount: "{n} बिके",
   seeTimes: "समय देखें",
   language: "भाषा",
   depositNote: "मुफ़्त है, बस आपका समय पक्का रखने के लिए {amount} की डिपॉज़िट लगती है, जो वापस मिल जाती है। सेशन के एक दिन बाद, या समय रहते कैंसल करने पर, यह आपको लौटा दी जाती है। {host} इसे सिर्फ़ तब रखते हैं जब आप न आएँ।",
@@ -498,6 +505,7 @@ const hi: Catalog = {
   offerAskCta: "अभी पूछें",
   offerShopHeading: "प्रोडक्ट",
   offerProductCta: "विवरण देखें",
+  offerCohortHeading: "ग्रुप प्रोग्राम",
 };
 
 const ta: Catalog = {
@@ -520,6 +528,9 @@ const ta: Catalog = {
   pickService: "காலியான நேரங்களைப் பார்க்க ஒன்றைத் தேர்ந்தெடுங்கள்.",
   minutes: "{n} நிமிடம்",
   free: "இலவசம்",
+  wasPrice: "முன்பு {price}",
+  savePercent: "{n}% சேமிப்பு",
+  soldCount: "{n} விற்பனையானது",
   seeTimes: "நேரங்களைப் பாருங்கள்",
   language: "மொழி",
   depositNote: "இலவசம், உங்கள் நேரத்தை உறுதி செய்ய {amount} டெபாசிட் மட்டும்; அது திரும்பக் கிடைக்கும். செஷன் முடிந்த மறுநாள், அல்லது நேரத்தில் கேன்சல் செய்தால், அது உங்களுக்குத் திரும்ப வரும். நீங்கள் வராவிட்டால் மட்டுமே {host} அதை வைத்துக்கொள்வார்.",
@@ -734,6 +745,7 @@ const ta: Catalog = {
   offerAskCta: "இப்போது கேளுங்கள்",
   offerShopHeading: "தயாரிப்புகள்",
   offerProductCta: "விவரங்களைப் பாருங்கள்",
+  offerCohortHeading: "குழு வகுப்புகள்",
 };
 
 const te: Catalog = {
@@ -756,6 +768,9 @@ const te: Catalog = {
   pickService: "ఖాళీ సమయాలు చూడటానికి ఒకటి ఎంచుకోండి.",
   minutes: "{n} నిమి",
   free: "ఉచితం",
+  wasPrice: "గతంలో {price}",
+  savePercent: "{n}% ఆదా",
+  soldCount: "{n} అమ్ముడయ్యాయి",
   seeTimes: "సమయాలు చూడండి",
   language: "భాష",
   depositNote: "ఉచితమే, మీ సమయం ఖాయం చేయడానికి {amount} డిపాజిట్ మాత్రమే; అది తిరిగి వస్తుంది. సెషన్ అయిన మరుసటి రోజు, లేదా సమయానికి క్యాన్సిల్ చేస్తే, అది మీకు తిరిగి వస్తుంది. మీరు రాకపోతేనే {host} దాన్ని ఉంచుకుంటారు.",
@@ -970,6 +985,7 @@ const te: Catalog = {
   offerAskCta: "ఇప్పుడే అడగండి",
   offerShopHeading: "ప్రోడక్ట్‌లు",
   offerProductCta: "వివరాలు చూడండి",
+  offerCohortHeading: "గ్రూప్ ప్రోగ్రామ్‌లు",
 };
 
 const kn: Catalog = {
@@ -992,6 +1008,9 @@ const kn: Catalog = {
   pickService: "ಖಾಲಿ ಸಮಯ ನೋಡಲು ಒಂದನ್ನು ಆರಿಸಿ.",
   minutes: "{n} ನಿಮಿಷ",
   free: "ಉಚಿತ",
+  wasPrice: "ಹಿಂದೆ {price}",
+  savePercent: "{n}% ಉಳಿತಾಯ",
+  soldCount: "{n} ಮಾರಾಟವಾಗಿವೆ",
   seeTimes: "ಸಮಯ ನೋಡಿ",
   language: "ಭಾಷೆ",
   depositNote: "ಉಚಿತ, ನಿಮ್ಮ ಸಮಯ ಖಚಿತಪಡಿಸಲು {amount} ಡೆಪಾಸಿಟ್ ಮಾತ್ರ; ಅದು ವಾಪಸ್ ಸಿಗುತ್ತದೆ. ಸೆಷನ್ ಆದ ಮರುದಿನ, ಅಥವಾ ಸಮಯಕ್ಕೆ ಸರಿಯಾಗಿ ಕ್ಯಾನ್ಸಲ್ ಮಾಡಿದರೆ, ಅದು ನಿಮಗೆ ವಾಪಸ್ ಬರುತ್ತದೆ. ನೀವು ಬರದಿದ್ದರೆ ಮಾತ್ರ {host} ಅದನ್ನು ಇಟ್ಟುಕೊಳ್ಳುತ್ತಾರೆ.",
@@ -1206,6 +1225,7 @@ const kn: Catalog = {
   offerAskCta: "ಈಗ ಕೇಳಿ",
   offerShopHeading: "ಪ್ರಾಡಕ್ಟ್‌ಗಳು",
   offerProductCta: "ವಿವರ ನೋಡಿ",
+  offerCohortHeading: "ಗುಂಪು ಕಾರ್ಯಕ್ರಮಗಳು",
 };
 
 // Marathi (mr): DRAFT, needs native-speaker review before Hourhand is marketed in Marathi. Written from the English source.
@@ -1220,6 +1240,9 @@ const mr: Catalog = {
   pickService: "उपलब्ध वेळा पाहण्यासाठी एक निवडा.",
   minutes: "{n} मिनिटे",
   free: "मोफत",
+  wasPrice: "आधी {price}",
+  savePercent: "{n}% बचत",
+  soldCount: "{n} विकले गेले",
   seeTimes: "वेळा पहा",
   language: "भाषा",
   depositNote: "हे मोफत आहे, फक्त तुमची वेळ राखून ठेवण्यासाठी {amount} ची डिपॉझिट लागते, जी परत मिळते. सेशननंतर एका दिवसाने, किंवा वेळेत रद्द केल्यास, ती तुम्हाला परत केली जाते. तुम्ही आला नाहीत तरच {host} ती ठेवतात.",
@@ -1443,6 +1466,7 @@ const mr: Catalog = {
   offerAskCta: "आता विचारा",
   offerShopHeading: "प्रॉडक्ट्स",
   offerProductCta: "तपशील पाहा",
+  offerCohortHeading: "ग्रुप प्रोग्राम",
 };
 
 // Bengali (bn): DRAFT, needs native-speaker review before Hourhand is marketed in Bengali. Written from the English source.
@@ -1457,6 +1481,9 @@ const bn: Catalog = {
   pickService: "খালি সময় দেখতে একটি বেছে নিন।",
   minutes: "{n} মিনিট",
   free: "বিনামূল্যে",
+  wasPrice: "আগে {price}",
+  savePercent: "{n}% সাশ্রয়",
+  soldCount: "{n}টি বিক্রি হয়েছে",
   seeTimes: "সময় দেখুন",
   language: "ভাষা",
   depositNote: "এটি বিনামূল্যে, শুধু আপনার সময়টি ধরে রাখতে {amount} ফেরতযোগ্য ডিপোজিট লাগে। সেশনের একদিন পরে, বা সময়মতো বাতিল করলে, এটি আপনাকে ফেরত দেওয়া হয়। আপনি না এলে তবেই {host} এটি রাখেন।",
@@ -1680,6 +1707,7 @@ const bn: Catalog = {
   offerAskCta: "এখনই জিজ্ঞাসা করুন",
   offerShopHeading: "প্রোডাক্ট",
   offerProductCta: "বিস্তারিত দেখুন",
+  offerCohortHeading: "গ্রুপ প্রোগ্রাম",
 };
 
 // Malayalam (ml): DRAFT, needs native-speaker review before Hourhand is marketed in Malayalam. Written from the English source.
@@ -1694,6 +1722,9 @@ const ml: Catalog = {
   pickService: "ഒഴിവുള്ള സമയങ്ങൾ കാണാൻ ഒന്ന് തിരഞ്ഞെടുക്കൂ.",
   minutes: "{n} മിനിറ്റ്",
   free: "സൗജന്യം",
+  wasPrice: "മുമ്പ് {price}",
+  savePercent: "{n}% ലാഭം",
+  soldCount: "{n} വിറ്റുപോയി",
   seeTimes: "സമയങ്ങൾ കാണൂ",
   language: "ഭാഷ",
   depositNote: "സൗജന്യം; താങ്കളുടെ സമയം ഉറപ്പാക്കാൻ {amount} തിരികെ ലഭിക്കുന്ന ഡെപ്പോസിറ്റ് മാത്രം. സെഷൻ കഴിഞ്ഞ് ഒരു ദിവസത്തിന് ശേഷമോ, സമയത്തിന് മുമ്പ് ക്യാൻസൽ ചെയ്താലോ അത് താങ്കൾക്ക് തിരികെ ലഭിക്കും. താങ്കൾ വന്നില്ലെങ്കിൽ മാത്രമേ {host} അത് എടുക്കൂ.",
@@ -1917,6 +1948,7 @@ const ml: Catalog = {
   offerAskCta: "ഇപ്പോൾ ചോദിക്കൂ",
   offerShopHeading: "പ്രോഡക്റ്റുകൾ",
   offerProductCta: "വിശദാംശങ്ങൾ കാണൂ",
+  offerCohortHeading: "ഗ്രൂപ്പ് പ്രോഗ്രാമുകൾ",
 };
 
 // Gujarati (gu): DRAFT, needs native-speaker review before Hourhand is marketed in Gujarati. Written from the English source.
@@ -1931,6 +1963,9 @@ const gu: Catalog = {
   pickService: "ખાલી સમય જોવા માટે એક પસંદ કરો.",
   minutes: "{n} મિનિટ",
   free: "મફત",
+  wasPrice: "પહેલાં {price}",
+  savePercent: "{n}% બચત",
+  soldCount: "{n} વેચાયા",
   seeTimes: "સમય જુઓ",
   language: "ભાષા",
   depositNote: "મફત, ફક્ત તમારો સમય રાખવા માટે {amount} ની પરત મળતી ડિપોઝિટ. સેશનના એક દિવસ પછી, અથવા સમયસર કેન્સલ કરો ત્યારે, તે તમને પાછી મળે છે. તમે ન આવો તો જ {host} તે રાખે છે.",
@@ -2154,6 +2189,7 @@ const gu: Catalog = {
   offerAskCta: "હમણાં પૂછો",
   offerShopHeading: "પ્રોડક્ટ્સ",
   offerProductCta: "વિગતો જુઓ",
+  offerCohortHeading: "ગ્રુપ પ્રોગ્રામ",
 };
 
 export const CATALOGS: Record<Locale, Catalog> = { en, hi, ta, te, kn, mr, bn, ml, gu };

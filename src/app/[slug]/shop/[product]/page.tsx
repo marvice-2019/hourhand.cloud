@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookingFooter } from "@/components/BookingFooter";
 import { BuyProduct } from "@/components/BuyProduct";
+import { ProductPrice } from "@/components/ProductPrice";
 import { focusRing } from "@/components/ui/focus";
 import { authEnabled } from "@/lib/auth/auth";
 import { getPool } from "@/lib/data/pg-store";
@@ -21,7 +22,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     <main className="mx-auto max-w-(--hh-booking-max) px-4 py-10">
       <p className="text-sm font-semibold text-text-muted"><Link href={`/${host.slug}/shop`} className={`underline ${focusRing}`}>{host.name}</Link></p>
       <h1 className="font-display text-xl text-text">{p.title}</h1>
-      <p className="mt-1 text-text-muted">{price ?? "Free"} · {p.delivery === "file" ? "Download" : "Private link"}</p>
+      <ProductPrice product={p} locale="en" className="mt-1" />
+      <p className="mt-1 text-sm text-text-muted">{p.delivery === "file" ? "Download" : "Private link"}</p>
       {p.description && <p className="mt-3 whitespace-pre-line text-text">{p.description}</p>}
       <BuyProduct slug={host.slug} product={p.slug} hostName={host.name} title={p.title} price={price} />
       <BookingFooter hostId={host.id} />

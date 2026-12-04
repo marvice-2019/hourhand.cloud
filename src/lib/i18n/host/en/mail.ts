@@ -158,6 +158,7 @@ export const mail = {
   "mail.hQuestion": "You have a new question",
   "mail.iQuestion": "{guest} <{email}> asked you a question. Answer it in Hourhand and they get your answer by email.",
   "mail.rQuestion": "Question",
+  "mail.rFiles": "Files attached",
   "mail.rAnswerBy": "Answer by",
   "mail.subjQuestionDue": "Answer {guest}'s question by tomorrow",
   "mail.hQuestionDue": "A question is due in a day",
@@ -181,4 +182,9 @@ export const mail = {
   "mail.iIntReqDone": "Your custom integration is ready.",
   "mail.rIntReq": "Request",
   "mail.rIntReqNote": "Note from the team",
+  "mail.subjCohortSale": "New place in {cohort}",
+  "mail.hCohortSale": "Someone joined your cohort",
+  "mail.iCohortSale": "{guest} took a place in {cohort}. They have the dates and the join link, and get a reminder a day before each session.",
+  "mail.rCohort": "Cohort",
+  "mail.rSeatsLeft": "Seats left",
 } as const;

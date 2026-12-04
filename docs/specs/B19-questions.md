@@ -45,5 +45,5 @@ longer fits.
 
 ## Not built
 
-No attachments, no follow-up thread, no public answers, no Stripe for questions. Deadlines (reminder and automatic close)
+No follow-up thread (files and links came in B32), no public answers, no Stripe for questions. Deadlines (reminder and automatic close)
 are in B21.

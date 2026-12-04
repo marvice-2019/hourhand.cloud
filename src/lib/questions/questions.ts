@@ -8,6 +8,7 @@ import { collectionTerms } from "../payments/platform";
 import type { RazorpayOrders, RazorpayPayment } from "../payments/razorpay-orders";
 import type { QuestionEmailKind } from "../data/notifications";
 import { queueSaleWebhook } from "../webhooks/webhooks";
+import { dropUnpaidFiles } from "./files";
 
 // Ask a question (B19, like Topmate's Priority DM). A host offers to answer one written question for a price (or free).
 // The guest sends it from /<slug>/ask, pays the host's Razorpay (or Hourhand's, B18) and gets a private link (/q/<token>).
@@ -30,6 +31,8 @@ export type QuestionStatus = "pending" | "open" | "answered" | "declined" | "fai
 export interface Question {
   id: string; token: string; guestName: string; guestEmail: string; question: string; priceMinor: number; currency: "INR"; status: QuestionStatus;
   dueAt: Date | null; answer: string | null; answeredAt: Date | null; createdAt: Date; paidAt: Date | null;
+  /** A link the host sent with the answer, such as a recorded video or voice note (B32). */
+  answerLink: string | null;
   /** Closed because it was still open a day after it was due (declined or refunded for the host). */
   expired: boolean;
 }
@@ -79,9 +82,9 @@ const toQuestion = (r: Record<string, unknown>): Question => ({
   id: r.id as string, token: r.token as string, guestName: r.guest_name as string, guestEmail: r.guest_email as string, question: r.question as string,
   priceMinor: r.price_minor as number, currency: "INR", status: r.status as QuestionStatus, dueAt: (r.due_at as Date | null) ?? null,
   answer: (r.answer as string | null) ?? null, answeredAt: (r.answered_at as Date | null) ?? null, createdAt: r.created_at as Date, paidAt: (r.paid_at as Date | null) ?? null,
-  expired: r.expired_at != null,
+  expired: r.expired_at != null, answerLink: (r.answer_link as string | null) ?? null,
 });
-const COLUMNS = "id, token, guest_name, guest_email::text as guest_email, question, price_minor, status, due_at, answer, answered_at, created_at, paid_at, expired_at";
+const COLUMNS = "id, token, guest_name, guest_email::text as guest_email, question, price_minor, status, due_at, answer, answered_at, created_at, paid_at, expired_at, answer_link";
 
 /** The guest's own view of their question, by its private token. */
 export async function questionByToken(db: Db, token: string): Promise<(Question & { hostName: string; hostSlug: string }) | null> {
@@ -298,6 +301,7 @@ export async function runQuestionJobs(deps: PaymentCheckDeps & { pool: pg.Pool }
         if ((await applyQuestionPayment(pool, r.id, paid.id, now)) === "open") result.opened += 1;
       } else if (now.getTime() - new Date(r.created_at).getTime() > DAY) {
         await pool.query("update questions set status = 'failed', updated_at = $2 where id = $1 and status = 'pending'", [r.id, now]);
+        await dropUnpaidFiles(pool, r.id);
         result.failed += 1;
       }
     } catch (error) {
@@ -308,23 +312,28 @@ export async function runQuestionJobs(deps: PaymentCheckDeps & { pool: pg.Pool }
   return result;
 }
 
-export type QuestionActionRefused = "not_found" | "not_open" | "empty" | "too_long";
+export type QuestionActionRefused = "not_found" | "not_open" | "empty" | "too_long" | "bad_link";
 
 /** The host's answer: the question is answered and the guest gets it by email. Only an open question can be answered. */
-export async function answerQuestion(pool: pg.Pool, hostId: string, id: string, answer: string, now: Date): Promise<"answered" | QuestionActionRefused> {
-  const text = answer.trim();
-  if (!text) return "empty";
+export async function answerQuestion(pool: pg.Pool, hostId: string, id: string, answer: string, now: Date, link = ""): Promise<"answered" | QuestionActionRefused> {
+  const text = answer.trim(), url = link.trim();
   if (text.length > MAX_ANSWER) return "too_long";
-  if (!UUID.test(id)) return "not_found";
+  if (url && (!/^https:\/\/\S+$/.test(url) || url.length > 500)) return "bad_link";
+  if (!UUID.test(id) || !UUID.test(hostId)) return "not_found";
+  // An answer can be only files or a link (B32), but it can't be nothing.
+  if (!text && !url) {
+    const { rows: [{ n }] } = await pool.query("select count(*)::int as n from question_files where question_id = $1 and host_id = $2 and side = 'host'", [id, hostId]);
+    if (n === 0) return "empty";
+  }
   const result = await inTx(pool, async (client) => {
     const { rows: [q] } = await client.query(
-      `update questions set status = 'answered', answer = $3, answered_at = $4, updated_at = $4 where id = $1 and host_id = $2 and status = 'open'
+      `update questions set status = 'answered', answer = $3, answer_link = $5, answered_at = $4, updated_at = $4 where id = $1 and host_id = $2 and status = 'open'
        returning id, host_id, guest_name, guest_email::text as guest_email, question`,
-      [id, hostId, text, now]);
+      [id, hostId, text || null, now, url || null]);
     if (!q) return (await client.query("select 1 from questions where id = $1 and host_id = $2", [id, hostId])).rows.length ? "not_open" as const : "not_found" as const;
     await notify(client, q, "question_answer_guest", q.guest_email, now);
     await queueSaleWebhook(client, q.host_id, "question.answered", q.id, {
-      question_id: q.id, guest_name: q.guest_name, guest_email: q.guest_email, question: q.question, answer: text, answered_at: now.toISOString(),
+      question_id: q.id, guest_name: q.guest_name, guest_email: q.guest_email, question: q.question, answer: text, answer_link: url || null, answered_at: now.toISOString(),
     }, now);
     return "answered" as const;
   });

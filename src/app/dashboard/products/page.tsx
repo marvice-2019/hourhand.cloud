@@ -10,6 +10,7 @@ import { getPool } from "@/lib/data/pg-store";
 import type { HostKey } from "@/lib/i18n/host";
 import { getHostI18n } from "@/lib/i18n/host/server";
 import { listOrders, listProducts, MAX_DOWNLOADS, MAX_PRODUCTS, type Order, type OrderStatus, type Product } from "@/lib/products/products";
+import { MIN_SALES_SHOWN } from "@/lib/products/social-proof";
 import { refundAction, saveProductAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ const RESULTS: Record<string, [HostKey, boolean]> = {
   invalid_slug: ["products.rSlug", false], invalid_title: ["products.rTitle", false], invalid_description: ["products.rDescription", false],
   invalid_price: ["products.rPrice", false], invalid_delivery: ["products.rDelivery", false], invalid_linkUrl: ["products.rLink", false],
   invalid_active: ["products.rActive", false], invalid_limit: ["products.rLimit", false], invalid_id: ["products.rNotFound", false],
-  invalid_recordingOf: ["products.rRecording", false],
+  invalid_recordingOf: ["products.rRecording", false], invalid_compareAt: ["products.rCompareAt", false],
   not_found: ["products.rNotFound", false], notFound: ["products.rNotFound", false], not_refundable: ["products.rNotRefundable", false],
   tooBig: ["products.rTooBig", false], badType: ["products.rBadType", false], hostFull: ["products.rHostFull", false],
   noFile: ["products.rNoFile", false], demo: ["products.rDemo", false],
@@ -55,6 +56,16 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <textarea id={`description-${k}`} name="description" maxLength={2000} rows={3} defaultValue={p?.description ?? ""} className={field} /></div>
         <div><Label htmlFor={`price-${k}`}>{t("products.price")}</Label>
           <Input id={`price-${k}`} name="price" inputMode="decimal" defaultValue={String((p?.priceMinor ?? 0) / 100)} className="w-40" /></div>
+        <div><Label htmlFor={`compare-${k}`}>{t("products.compareAt")}</Label>
+          <Input id={`compare-${k}`} name="compareAt" inputMode="decimal" defaultValue={p?.compareAtMinor ? String(p.compareAtMinor / 100) : ""} className="w-40" aria-describedby={`compare-help-${k}`} />
+          <p id={`compare-help-${k}`} className="mt-1 text-sm text-text-muted">{t("products.compareAtHelp")}</p></div>
+        <input type="hidden" name="salesShown" value="1" />
+        <div>
+          <label className="flex items-center gap-2 text-text">
+            <input type="checkbox" name="showSales" defaultChecked={p?.showSales ?? false} className={focusRing} aria-describedby={`sales-help-${k}`} /> {t("products.showSales")}
+          </label>
+          <p id={`sales-help-${k}`} className="mt-1 text-sm text-text-muted">{t("products.showSalesHelp", { n: MIN_SALES_SHOWN })}</p>
+        </div>
         <fieldset>
           <legend className="text-sm font-medium text-text">{t("products.delivery")}</legend>
           <label className="mt-1 flex items-center gap-2 text-text">
@@ -97,7 +108,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             <Card>
               <h2 className="mb-1 font-semibold text-text">{p.title}</h2>
               <p className="mb-3 text-sm text-text-muted">
-                {p.active ? t("products.live") : t("products.off")} · {p.priceMinor > 0 ? money(p.priceMinor, "INR") : t("products.free")}
+                {p.active ? t("products.live") : t("products.off")} · {p.priceMinor > 0 ? money(p.priceMinor, "INR") : t("products.free")} · {t("products.sold", { n: p.paidCount })}
               </p>
               {form(p)}
               {p.delivery === "file" && (

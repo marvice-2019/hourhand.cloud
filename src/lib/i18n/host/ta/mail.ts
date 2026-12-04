@@ -159,6 +159,7 @@ export const mail: Record<keyof typeof en, string> = {
   "mail.hQuestion": "உங்களுக்கு ஒரு புதிய கேள்வி வந்துள்ளது",
   "mail.iQuestion": "{guest} <{email}> உங்களிடம் ஒரு கேள்வி கேட்டுள்ளார். Hourhand-இல் பதில் அளியுங்கள், உங்கள் பதில் அவருக்கு மின்னஞ்சலில் கிடைக்கும்.",
   "mail.rQuestion": "கேள்வி",
+  "mail.rFiles": "இணைக்கப்பட்ட கோப்புகள்",
   "mail.rAnswerBy": "பதில் அளிக்க வேண்டிய நாள்",
   "mail.subjQuestionDue": "{guest} இன் கேள்விக்கு நாளைக்குள் பதில் அளியுங்கள்",
   "mail.hQuestionDue": "ஒரு கேள்விக்கு ஒரு நாளில் பதில் அளிக்க வேண்டும்",
@@ -182,4 +183,9 @@ export const mail: Record<keyof typeof en, string> = {
   "mail.iIntReqDone": "உங்கள் தனிப்பயன் ஒருங்கிணைப்பு தயார்.",
   "mail.rIntReq": "கோரிக்கை",
   "mail.rIntReqNote": "குழுவின் குறிப்பு",
+  "mail.subjCohortSale": "{cohort}-இல் புதிய இடம்",
+  "mail.hCohortSale": "உங்கள் கோஹார்ட்டில் ஒருவர் சேர்ந்துள்ளார்",
+  "mail.iCohortSale": "{guest} {cohort}-இல் ஒரு இடத்தைப் பெற்றுள்ளார். அவருக்கு தேதிகளும் சேரும் லிங்க்கும் கிடைத்துவிட்டன, ஒவ்வொரு அமர்வுக்கும் ஒரு நாள் முன் நினைவூட்டல் வரும்.",
+  "mail.rCohort": "கோஹார்ட்",
+  "mail.rSeatsLeft": "மீதமுள்ள இடங்கள்",
 };

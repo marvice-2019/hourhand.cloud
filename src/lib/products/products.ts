@@ -33,6 +33,12 @@ export interface Product {
   linkUrl: string | null; active: boolean; file: { filename: string; sizeBytes: number } | null;
   /** B29: the event type this is the recording of, offered on that event's booking page. */
   recordingOf: string | null;
+  /** B33: an original price shown struck through beside the real one (always above it), or null. */
+  compareAtMinor: number | null;
+  /** B33: whether guests see how many people bought it (from paid orders, never typed in). */
+  showSales: boolean;
+  /** B33: paid orders that weren't refunded. */
+  paidCount: number;
 }
 export type OrderStatus = "pending" | "paid" | "failed" | "refund_pending" | "refunded";
 export interface Order {
@@ -48,12 +54,14 @@ export class ProductInputError extends Error {
 }
 
 const PRODUCT_COLUMNS = `p.id, p.slug, p.title, p.description, p.price_minor, p.delivery, p.link_url, p.active, p.recording_of,
-  f.filename as file_name, f.size_bytes as file_size`;
+  p.compare_at_minor, p.show_sales, f.filename as file_name, f.size_bytes as file_size,
+  (select count(*) from product_orders o where o.product_id = p.id and o.status = 'paid' and o.idempotency_key not like 'package:%')::int as paid_count`;
 const toProduct = (r: Record<string, unknown>): Product => ({
   id: r.id as string, slug: r.slug as string, title: r.title as string, description: (r.description as string | null) ?? null,
   priceMinor: r.price_minor as number, currency: "INR", delivery: r.delivery as Delivery, linkUrl: (r.link_url as string | null) ?? null,
   active: r.active as boolean, file: r.file_name ? { filename: r.file_name as string, sizeBytes: r.file_size as number } : null,
   recordingOf: (r.recording_of as string | null) ?? null,
+  compareAtMinor: (r.compare_at_minor as number | null) ?? null, showSales: Boolean(r.show_sales), paidCount: (r.paid_count as number) ?? 0,
 });
 
 export async function listProducts(db: Db, hostId: string): Promise<Product[]> {
@@ -75,6 +83,10 @@ export interface ProductInput {
   id?: string; slug: string; title: string; description: string; priceMinor: number; delivery: string; linkUrl: string; active: boolean;
   /** B29: an event type's id, or empty for none. Left out: unchanged on an existing product, none on a new one. */
   recordingOf?: string;
+  /** B33: the struck-through original price, 0 for none. Left out: unchanged on an existing product, none on a new one. */
+  compareAtMinor?: number;
+  /** B33: show the sales count to guests. Left out: unchanged on an existing product, off on a new one. */
+  showSales?: boolean;
 }
 
 /**
@@ -94,6 +106,11 @@ export async function saveProduct(db: Db, hostId: string, input: ProductInput, c
   if (!delivery) fields.delivery = "Pick a file or a link.";
   if (link && (!/^https:\/\/[^\s]+$/.test(link) || link.length > 500)) fields.linkUrl = "Enter an https:// link (up to 500 characters).";
   if (input.id !== undefined && !UUID.test(input.id)) fields.id = "Not found.";
+  const compareAtIn = input.compareAtMinor;
+  if (compareAtIn !== undefined && compareAtIn !== 0 && !fields.price
+    && (!Number.isInteger(compareAtIn) || compareAtIn <= input.priceMinor || compareAtIn > MAX_PRICE_MINOR)) {
+    fields.compareAt = "The original price has to be more than the price, up to ₹1,00,000.";
+  }
   const recordingOf = input.recordingOf === undefined ? undefined : input.recordingOf.trim() || null;
   if (recordingOf) {
     const { rows: [own] } = UUID.test(recordingOf)
@@ -115,15 +132,20 @@ export async function saveProduct(db: Db, hostId: string, input: ProductInput, c
   if (Object.keys(fields).length) throw new ProductInputError(fields);
 
   const recording = recordingOf === undefined ? existing?.recordingOf ?? null : recordingOf;
-  const values = [hostId, slug, title, description || null, input.priceMinor, delivery, link || null, input.active, recording];
+  // An original price kept from before still has to sit above the price, or it would read as a discount that isn't one.
+  let compareAt = compareAtIn === undefined ? existing?.compareAtMinor ?? null : compareAtIn || null;
+  if (compareAtIn === undefined && compareAt !== null && compareAt <= input.priceMinor) compareAt = null;
+  const showSales = input.showSales ?? existing?.showSales ?? false;
+  const values = [hostId, slug, title, description || null, input.priceMinor, delivery, link || null, input.active, recording, compareAt, showSales];
   try {
     const { rows: [r] } = existing
       ? await db.query(
-        `update digital_products set slug = $2, title = $3, description = $4, price_minor = $5, delivery = $6, link_url = $7, active = $8, recording_of = $9, updated_at = now()
-         where host_id = $1 and id = $10 returning id`, [...values, existing.id])
+        `update digital_products set slug = $2, title = $3, description = $4, price_minor = $5, delivery = $6, link_url = $7, active = $8, recording_of = $9,
+           compare_at_minor = $10, show_sales = $11, updated_at = now()
+         where host_id = $1 and id = $12 returning id`, [...values, existing.id])
       : await db.query(
-        `insert into digital_products (host_id, slug, title, description, price_minor, delivery, link_url, active, recording_of)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`, values);
+        `insert into digital_products (host_id, slug, title, description, price_minor, delivery, link_url, active, recording_of, compare_at_minor, show_sales)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`, values);
     return (await getProduct(db, hostId, r.id)) as Product;
   } catch (error) {
     const e = error as { code?: string; constraint?: string };

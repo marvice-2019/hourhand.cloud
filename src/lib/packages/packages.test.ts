@@ -14,6 +14,7 @@ import { razorpayOrders } from "../payments/razorpay-orders";
 import { processDueNotifications } from "../jobs/worker";
 import type { Mail } from "../mail/mailer";
 import { handleConfirmPurchase, handleStartPurchase } from "./handlers";
+import { listProducts } from "../products/products";
 import {
   applyPurchasePayment, confirmPurchase, createPackage, packageProducts, purchaseByToken, purchaseProducts, PurchaseVerifyError, reconcilePurchases, startPurchase, validatePackageForm, type Package,
 } from "./packages";
@@ -269,6 +270,8 @@ describe.skipIf(!BASE)("session packages (Postgres)", () => {
     expect(extras.map((x) => x.title)).toEqual(["Guide b30-a", "Guide b30-b"]);
     const { rows: orders } = await pool.query("select price_minor, status, buyer_email from product_orders where idempotency_key = $1", [`package:${p.id}`]);
     expect(orders).toEqual([0, 1].map(() => ({ price_minor: 0, status: "paid", buyer_email: p.guestEmail })));
+    // A product handed out with a package isn't a sale of that product, so the shop's sales count leaves it out (B33).
+    expect((await listProducts(pool, priya.id)).find((x) => x.id === mine[0])?.paidCount).toBe(0);
     // Paying again changes nothing; a package without products hands out nothing.
     expect(await applyPurchasePayment(pool, p.id, "pay_again", new Date())).toBe("already");
     expect(await purchaseProducts(pool, p.id)).toHaveLength(2);

@@ -40,6 +40,7 @@ import type { SmsConfig } from "../sms/config";
 import { queueSmsFallback, sendBookingSms, smsSkipReason } from "../sms/outbox";
 import { SmsError } from "../sms/provider";
 import { renderMembership } from "../memberships/mail";
+import { isCohortKind, renderCohort } from "../cohorts/mail";
 import { reviewTarget, type ReviewAction } from "../admin/review";
 
 // Runs due rows of the notifications queue: emails, writes to the host's calendar (Google, Microsoft, iCloud) and to
@@ -650,14 +651,17 @@ async function renderQuestion(pool: pg.Pool, c: Claimed, baseUrl: string): Promi
   if (!m || !isQuestionKind(m[2])) return { skip: "not a question email" };
   const kind = m[2];
   const { rows: [q] } = await pool.query(
-    `select q.guest_name, q.guest_email::text as guest_email, q.question, q.answer, q.price_minor, q.due_at, q.status, q.token,
-       u.name as host_name, u.email::text as host_email, u.timezone, u.host_locale
+    `select q.guest_name, q.guest_email::text as guest_email, q.question, q.answer, q.answer_link, q.price_minor, q.due_at, q.status, q.token,
+       u.name as host_name, u.email::text as host_email, u.timezone, u.host_locale,
+       (select count(*)::int from question_files f where f.question_id = q.id and f.side = 'guest') as guest_files,
+       (select count(*)::int from question_files f where f.question_id = q.id and f.side = 'host') as answer_files
      from questions q join users u on u.id = q.host_id where q.id = $1`, [m[1]]);
   if (!q) return { skip: "question not found" };
   if (!QUESTION_WANT[kind].includes(q.status)) return { skip: `question is ${q.status}` };
   return renderQuestionMail(kind, {
     hostName: hostDisplayName(q.host_name, q.host_email), hostEmail: q.host_email, guestName: q.guest_name, guestEmail: q.guest_email, question: q.question, answer: q.answer,
     priceMinor: q.price_minor, dueAt: q.due_at, timezone: q.timezone, guestUrl: `${baseUrl}/q/${q.token}`, dashboardUrl: `${baseUrl}/dashboard/questions`, hostLocale: q.host_locale,
+    guestFiles: q.guest_files, answerFiles: q.answer_files, answerLink: q.answer_link,
   });
 }
 
@@ -729,7 +733,7 @@ export async function processDueNotifications(
       continue;
     }
     // Host emails about their account rather than a booking.
-    const isAccountMail = c.kind === "calendar_alert_host" || c.kind === "zoom_alert_host" || c.kind === "renewal_reminder_host" || c.kind === "package_guest" || c.kind === "package_host" || c.kind === "invoice_guest" || c.kind === "earnings_host" || c.kind === "waitlist_guest" || c.kind === CHECKOUT_NUDGE_KIND || c.kind === "seat_invite" || isPollKind(c.kind) || c.kind === "data_request_host" || c.kind === "membership_guest" || c.kind === "membership_host" || isClinicMail(c.kind) || c.kind === "referral_reward_host" || isQuestionKind(c.kind) || isProductKind(c.kind) || c.kind === "account_review_host" || isIntegrationRequestKind(c.kind);
+    const isAccountMail = c.kind === "calendar_alert_host" || c.kind === "zoom_alert_host" || c.kind === "renewal_reminder_host" || c.kind === "package_guest" || c.kind === "package_host" || c.kind === "invoice_guest" || c.kind === "earnings_host" || c.kind === "waitlist_guest" || c.kind === CHECKOUT_NUDGE_KIND || c.kind === "seat_invite" || isPollKind(c.kind) || c.kind === "data_request_host" || c.kind === "membership_guest" || c.kind === "membership_host" || isClinicMail(c.kind) || c.kind === "referral_reward_host" || isQuestionKind(c.kind) || isProductKind(c.kind) || isCohortKind(c.kind) || c.kind === "account_review_host" || isIntegrationRequestKind(c.kind);
     if (!isAccountMail) {
       if (!r?.id) { await skip(c, "booking no longer exists"); continue; }
       const why = skipReason(c.kind, r, now);
@@ -821,6 +825,7 @@ export async function processDueNotifications(
           : c.kind === "package_guest" || c.kind === "package_host" ? await renderPackage(pool, c, opts.baseUrl)
           : isQuestionKind(c.kind) ? await renderQuestion(pool, c, opts.baseUrl)
           : isProductKind(c.kind) ? await renderProduct(pool, c, opts.baseUrl)
+          : isCohortKind(c.kind) ? await renderCohort(pool, c, opts.baseUrl, now)
           : c.kind === "invoice_guest" ? await renderInvoice(pool, c, opts.baseUrl)
           : c.kind === "earnings_host" ? await renderEarnings(pool, c, opts.baseUrl, now)
           : c.kind === "waitlist_guest" ? await renderWaitlist(pool, c, opts.baseUrl, now)

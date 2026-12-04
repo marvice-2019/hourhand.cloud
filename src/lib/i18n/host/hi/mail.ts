@@ -159,6 +159,7 @@ export const mail: Record<keyof typeof en, string> = {
   "mail.hQuestion": "आपके लिए एक नया सवाल है",
   "mail.iQuestion": "{guest} <{email}> ने आपसे एक सवाल पूछा है। Hourhand में जवाब दें, उन्हें आपका जवाब ईमेल से मिल जाएगा।",
   "mail.rQuestion": "सवाल",
+  "mail.rFiles": "संलग्न फ़ाइलें",
   "mail.rAnswerBy": "जवाब देने की आख़िरी तारीख़",
   "mail.subjQuestionDue": "{guest} के सवाल का जवाब कल तक दें",
   "mail.hQuestionDue": "एक सवाल का जवाब एक दिन में देना है",
@@ -182,4 +183,9 @@ export const mail: Record<keyof typeof en, string> = {
   "mail.iIntReqDone": "आपका कस्टम इंटीग्रेशन तैयार है।",
   "mail.rIntReq": "अनुरोध",
   "mail.rIntReqNote": "टीम का नोट",
+  "mail.subjCohortSale": "{cohort} में नई जगह बुक हुई",
+  "mail.hCohortSale": "किसी ने आपका कोहोर्ट जॉइन किया",
+  "mail.iCohortSale": "{guest} ने {cohort} में जगह ली है। उन्हें तारीख़ें और जॉइन लिंक मिल गए हैं, और हर सेशन से एक दिन पहले रिमाइंडर मिलेगा।",
+  "mail.rCohort": "कोहोर्ट",
+  "mail.rSeatsLeft": "बची हुई सीटें",
 };
