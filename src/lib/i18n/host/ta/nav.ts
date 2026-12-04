@@ -56,4 +56,10 @@ export const nav: Record<keyof typeof en, string> = {
   "nav.questions": "கேள்விகள்",
   "nav.products": "தயாரிப்புகள்",
   "nav.cohorts": "கோஹார்ட்கள்",
+  "nav.groupScheduling": "ஷெட்யூலிங்",
+  "nav.groupClients": "கிளையன்ட்கள்",
+  "nav.groupSell": "விற்பனை",
+  "nav.groupGrow": "வளர்ச்சி",
+  "nav.groupAccount": "கணக்கு",
+  "nav.viewPage": "உங்கள் பக்கத்தைப் பார்க்கவும்",
 };
