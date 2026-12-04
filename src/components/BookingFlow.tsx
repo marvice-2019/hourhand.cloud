@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Input";
@@ -16,6 +16,7 @@ import { payWithRazorpay, type CheckoutPayment } from "./razorpay-checkout";
 import { SlotPicker, useDeviceZone } from "./SlotPicker";
 import { useTimeFormat } from "./useTimeFormat";
 import { WaitlistForm } from "./WaitlistForm";
+import { GlobeIcon } from "./booking-icons";
 import { IntakeFields, answerErrorMessage, answersToSend, readAnswers } from "./intake/IntakeFields";
 import type { IntakeQuestion, RawAnswers } from "@/lib/intake/conditions";
 import { sendSlotClick } from "./analytics-beacon";
@@ -65,6 +66,13 @@ interface Props {
    * price after today's campaign for that length. Left out = one length.
    */
   durations?: { minutes: number; price: string | null; priceMinor?: number | null; campaignMinor?: number | null }[];
+  /**
+   * The event's details (host, name, length, place) for a card layout: they stay in a left panel beside the calendar
+   * and times, and beside the form once a time is picked. The time zone the guest is viewing goes under them, then
+   * `infoNotes` (deposit, cancellation policy and the like). Left out = the plain stacked layout.
+   */
+  info?: ReactNode;
+  infoNotes?: ReactNode;
 }
 
 export interface FlowOffers {
@@ -80,8 +88,13 @@ export interface FlowOffers {
 }
 
 /** Public booking: pick a time, then fill in details. The picker stays mounted so "Pick another time" keeps the month and day. */
-export function BookingFlow({ slug, event, bookingWindowDays, questions, paid = null, linkToken, initialAt, host, maxWeeks = 1, packageToken, waitlist = false, locale = "en", langQuery = "", prefill, whatsapp = false, sms = false, source, offers = null, durations, onBehalf = false }: Props) {
+export function BookingFlow({ slug, event, bookingWindowDays, questions, paid = null, linkToken, initialAt, host, maxWeeks = 1, packageToken, waitlist = false, locale = "en", langQuery = "", prefill, whatsapp = false, sms = false, source, offers = null, durations, onBehalf = false, info, infoNotes }: Props) {
   const [picked, setPicked] = useState<{ slot: string; tz: string } | null>(null);
+  const card = info !== undefined;
+  // The zone the guest is viewing times in, for the card's left panel: their device's until they choose another.
+  const deviceZone = useDeviceZone();
+  const [viewZone, setViewZone] = useState<string | null>(null);
+  const shownZone = picked?.tz ?? viewZone ?? deviceZone;
   // Several lengths: the guest picks one first; times, the price and the booking all follow it.
   const choosing = durations !== undefined && durations.length > 1;
   const [duration, setDuration] = useState<number | null>(null);
@@ -91,11 +104,11 @@ export function BookingFlow({ slug, event, bookingWindowDays, questions, paid = 
   const shownOffers = offers && chosen && chosen.priceMinor != null
     ? { ...offers, listMinor: chosen.priceMinor, campaign: offers.campaign && chosen.campaignMinor != null ? { ...offers.campaign, chargeMinor: chosen.campaignMinor } : offers.campaign }
     : offers;
-  return (
+  const flow = (
     <>
       <div hidden={picked !== null}>
         {choosing && (
-          <fieldset className="mt-6">
+          <fieldset className={card ? "mx-6 my-6" : "mt-6"}>
             <legend className="font-semibold text-text">{t(locale, "pickLength")}</legend>
             <div className="mt-2 flex flex-wrap gap-2">
               {durations.map((d) => (
@@ -108,18 +121,37 @@ export function BookingFlow({ slug, event, bookingWindowDays, questions, paid = 
           </fieldset>
         )}
         {(!choosing || duration !== null) && (
-          <SlotPicker slug={slug} event={event} linkToken={linkToken} initialAt={initialAt} bookingWindowDays={bookingWindowDays} duration={choosing ? duration ?? undefined : undefined} locale={locale} onPick={(slot, tz) => { if (source) sendSlotClick(slug, event, source); setPicked({ slot, tz }); }} />
+          <SlotPicker layout={card ? "card" : undefined} onZone={setViewZone} slug={slug} event={event} linkToken={linkToken} initialAt={initialAt} bookingWindowDays={bookingWindowDays} duration={choosing ? duration ?? undefined : undefined} locale={locale} onPick={(slot, tz) => { if (source) sendSlotClick(slug, event, source); setPicked({ slot, tz }); }} />
         )}
-        {waitlist && <WaitlistForm slug={slug} event={event} hostName={host.name} locale={locale} />}
+        {waitlist && (card
+          ? <div className="border-t border-border px-6 pb-6"><WaitlistForm slug={slug} event={event} hostName={host.name} locale={locale} /></div>
+          : <WaitlistForm slug={slug} event={event} hostName={host.name} locale={locale} />)}
       </div>
       {picked && (
-        <DetailsForm
+        <div className={card ? "px-6 pb-6" : "contents"}><DetailsForm
           slug={slug} event={event} linkToken={linkToken} tz={picked.tz} slot={picked.slot} questions={questions} paid={packageToken ? null : shownPaid} duration={choosing ? duration ?? undefined : undefined} host={host} maxWeeks={maxWeeks} packageToken={packageToken} locale={locale} langQuery={langQuery} prefill={prefill} whatsapp={whatsapp && !onBehalf} sms={sms && !onBehalf} onBehalf={onBehalf} source={source}
           offers={packageToken || paid?.deposit ? null : shownOffers}
           onPick={(slot) => setPicked({ slot, tz: picked.tz })} onBack={() => setPicked(null)}
-        />
+        /></div>
       )}
     </>
+  );
+  if (!card) return flow;
+  // Cal.com-style card: details on the left; calendar and times (or the form, once a time is picked) on the right.
+  return (
+    <div className="mt-6 overflow-hidden rounded-lg border border-border bg-card shadow-card lg:grid lg:grid-cols-[17.5rem_minmax(0,1fr)]">
+      <div className="border-b border-border p-6 lg:border-r lg:border-b-0">
+        {info}
+        {shownZone && (
+          <p className="mt-2 flex items-start gap-2 text-text-muted">
+            <GlobeIcon />
+            <span><span className="sr-only">{t(locale, "timeZone")}: </span>{zoneName(shownZone)}</span>
+          </p>
+        )}
+        {infoNotes}
+      </div>
+      <div className="min-w-0">{flow}</div>
+    </div>
   );
 }
 

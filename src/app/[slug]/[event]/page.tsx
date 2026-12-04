@@ -5,7 +5,8 @@ import { EmbedResize } from "@/components/EmbedResize";
 import { notFound } from "next/navigation";
 import { BookingFlow } from "@/components/BookingFlow";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
-import { resolveLocale, t } from "@/lib/i18n/guest";
+import { LOCATION_KEYS, resolveLocale, t } from "@/lib/i18n/guest";
+import { ClockIcon, PinIcon } from "@/components/booking-icons";
 import { formatAmount } from "@/lib/money";
 import { durationChoices, guestDurations, lengthsLabel, priceRange } from "@/lib/durations";
 import { authEnabled } from "@/lib/auth/auth";
@@ -87,27 +88,39 @@ export default async function PublicEventPage({ params, searchParams }: { params
         : (await pagePricing(pool, host.id, plan, { kind: "event_type", id: eventType.id, listMinor: c.priceMinor, currency }, new Date())).campaign?.chargeMinor ?? null,
     })))
     : choices;
-  return (
-    <main lang={locale} className="mx-auto max-w-(--hh-booking-max) px-4 py-10">
-      <EmbedResize />
-      <LanguageSwitcher locale={locale} path={`/${host.slug}/${eventType.slug}`} params={{ at: typeof at === "string" ? at : undefined }} />
-      <Link href={`/${host.slug}${langQuery}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent underline">{host.name}</Link>
-      <h1 className="font-display text-xl text-text">{eventType.name}</h1>
-      {pricing?.campaign && <CampaignBanner name={pricing.campaign.name} banner={pricing.campaign.banner} />}
-      <p className="mt-2 text-text-muted">
-        {t(locale, "minutes", { n: lengthsLabel(eventType) })}
-        {priceText && (pricing?.campaign && !lengthPrices
-          ? <> · <s>{priceText}</s> <span className="font-semibold text-text">{t(locale, "offerWith", { price: money(pricing.campaign.chargeMinor), name: pricing.campaign.name })}</span></>
-          : ` · ${priceText}`)}
+  // Where the session happens, by kind only (the host's link, address or number is sent once booked).
+  const places = [...new Set((await store.listEventLocations(host.id, eventType.id)).map((l) => t(locale, LOCATION_KEYS[l.kind])))].join(" · ");
+  const initials = host.name.trim().split(/\s+/).slice(0, 2).map((w) => Array.from(w)[0] ?? "").join("").toUpperCase();
+  // The card's left panel: who, what, how long and where; then the smaller print. The booking flow adds the time zone between them.
+  const info = (
+    <>
+      <div className="flex items-center gap-3">
+        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-pill bg-accent text-sm font-semibold text-on-accent">{initials}</span>
+        <Link href={`/${host.slug}${langQuery}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent underline">{host.name}</Link>
+      </div>
+      <h1 className="mt-3 font-display text-2xl text-text">{eventType.name}</h1>
+      {eventType.description && <p className="mt-3 text-text">{eventType.description}</p>}
+      <p className="mt-4 flex items-start gap-2 text-text-muted">
+        <ClockIcon />
+        <span>
+          {t(locale, "minutes", { n: lengthsLabel(eventType) })}
+          {priceText && (pricing?.campaign && !lengthPrices
+            ? <> · <s>{priceText}</s> <span className="font-semibold text-text">{t(locale, "offerWith", { price: money(pricing.campaign.chargeMinor), name: pricing.campaign.name })}</span></>
+            : ` · ${priceText}`)}
+        </span>
       </p>
-      {eventType.description && <p className="mt-2 text-text">{eventType.description}</p>}
+      {places && <p className="mt-2 flex items-start gap-2 text-text-muted"><PinIcon /><span><span className="sr-only">{t(locale, "where")}: </span>{places}</span></p>}
+    </>
+  );
+  const notes = (
+    <>
       {eventType.priceMinor === null && eventType.depositMinor !== null && (
-        <p className="mt-2 max-w-xl rounded-md bg-surface p-3 text-sm text-text">
+        <p className="mt-4 rounded-md bg-surface p-3 text-sm text-text">
           {t(locale, "depositNote", { amount: formatAmount(eventType.depositMinor, eventType.currency), host: host.name })}
         </p>
       )}
       {recording && (
-        <p className="mt-3 max-w-xl text-sm">
+        <p className="mt-4 text-sm">
           <Link href={`/${host.slug}/shop/${recording.slug}${langQuery}`} className="font-semibold text-accent underline">
             {t(locale, "recordingAsk", { title: recording.title })}
           </Link>
@@ -115,13 +128,13 @@ export default async function PublicEventPage({ params, searchParams }: { params
         </p>
       )}
       {eventType.cancelPolicy && (
-        <div className="mt-3 max-w-xl text-sm">
+        <div className="mt-4 text-sm">
           <p className="font-semibold text-text">{t(locale, "cancelPolicy")}</p>
           <p className="whitespace-pre-line text-text-muted">{eventType.cancelPolicy}</p>
         </div>
       )}
       {packages.length > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-x-6">
+        <ul className="mt-3 grid text-sm">
           {packages.map((p) => (
             <li key={p.id}>
               <Link href={`/pkg/${p.id}`} className="inline-flex min-h-11 items-center font-semibold text-accent underline">
@@ -132,13 +145,21 @@ export default async function PublicEventPage({ params, searchParams }: { params
         </ul>
       )}
       {onBehalf && (
-        <p role="note" className="mt-4 max-w-xl rounded-md border border-accent bg-surface p-3 text-sm text-text">
+        <p role="note" className="mt-4 rounded-md border border-accent bg-surface p-3 text-sm text-text">
           {paidEvent
             ? "You're signed in as the host. Paid sessions can't be booked for a client here, because you would be the one paying. Send them the link instead."
             : "You're booking for your client. They get the confirmation email. Their consent questions and WhatsApp or SMS updates are left for them: the consent log records this booking as made by you."}
         </p>
       )}
-      {onBehalf && paidEvent ? null : <BookingFlow
+    </>
+  );
+  return (
+    <main lang={locale} className="mx-auto max-w-(--hh-content-max) px-4 py-10">
+      <EmbedResize />
+      <LanguageSwitcher locale={locale} path={`/${host.slug}/${eventType.slug}`} params={{ at: typeof at === "string" ? at : undefined }} />
+      {pricing?.campaign && <CampaignBanner name={pricing.campaign.name} banner={pricing.campaign.banner} />}
+      {onBehalf && paidEvent ? <div className="mt-6 rounded-lg border border-border bg-card p-6 shadow-card">{info}{notes}</div> : <BookingFlow
+        info={info} infoNotes={notes}
         slug={host.slug} event={eventType.slug} host={{ name: host.name, timezone: host.timezone }} durations={durations} maxWeeks={eventType.priceMinor === null && eventType.depositMinor !== null ? 1 : eventType.maxRepeats} initialAt={typeof at === "string" ? at : undefined} bookingWindowDays={eventType.bookingWindowDays} questions={questions} waitlist={pool !== null} locale={locale} langQuery={langQuery} prefill={prefill} whatsapp={await whatsappOffered(host.id)} sms={await smsOffered(host.id)} source={source} onBehalf={onBehalf}
         offers={pricing && eventType.priceMinor !== null ? {
           listMinor: eventType.priceMinor, currency, campaign: pricing.campaign && { name: pricing.campaign.name, chargeMinor: pricing.campaign.chargeMinor },
