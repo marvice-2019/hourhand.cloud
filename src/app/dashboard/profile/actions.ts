@@ -2,12 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { authEnabled } from "@/lib/auth/auth";
-import { requireHost } from "@/lib/auth/session";
+import { requireHost, requireOwnAccount } from "@/lib/auth/session";
 import { getPool } from "@/lib/data/pg-store";
 import { isNamedError } from "@/lib/data/types";
 import { getHostI18n } from "@/lib/i18n/host/server";
 import { translator } from "@/lib/i18n/host/lib-messages";
 import { removePhoto, saveProfile, savePhoto, validateProfile, PROFILE_MESSAGES, type PhotoRejectedError } from "@/lib/profile";
+import { LISTING_MESSAGES, saveListing, validateListing } from "@/lib/marketplace/marketplace";
 
 // Each action checks the session itself and writes only the signed-in host's own row.
 
@@ -61,4 +62,22 @@ export async function removePhotoAction(): Promise<void> {
   await removePhoto(getPool(process.env.DATABASE_URL as string), user.id);
   revalidatePath("/dashboard/profile");
   revalidatePath(`/${user.slug}`);
+}
+
+const sayListing = translator(LISTING_MESSAGES, { field: "profile.errListingField" });
+
+/**
+ * B35: the "List me in Hourhand search" switch and its field. Only ever the signed-in person's own row: a Duo second
+ * person managing someone else's account can't put that owner in the public directory.
+ */
+export async function saveListingAction(_prev: ProfileFormState, form: FormData): Promise<ProfileFormState> {
+  const user = await requireOwnAccount();
+  const { t } = await getHostI18n();
+  if (!authEnabled()) return { status: "error", errors: { form: t("profile.errDemo") } };
+  const v = validateListing({ listed: form.get("listed"), field: form.get("field") });
+  if (!v.ok) return { status: "error", errors: Object.fromEntries(Object.entries(v.errors).map(([name, english]) => [name, sayListing(t, english)])) };
+  await saveListing(getPool(process.env.DATABASE_URL as string), user.id, v.value);
+  revalidatePath("/dashboard/profile");
+  revalidatePath("/experts", "layout");
+  return { status: "saved" };
 }

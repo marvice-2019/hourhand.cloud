@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
-import { removePhotoAction, saveProfileAction, savePhotoAction, type ProfileFormState } from "@/app/dashboard/profile/actions";
+import { removePhotoAction, saveListingAction, saveProfileAction, savePhotoAction, type ProfileFormState } from "@/app/dashboard/profile/actions";
+import { LISTING_FIELDS } from "@/lib/marketplace/fields";
+import type { Listing } from "@/lib/marketplace/marketplace";
 import type { Profile } from "@/lib/profile";
 import { Button } from "./ui/Button";
 import { Input, Label } from "./ui/Input";
@@ -57,6 +59,39 @@ export function ProfileForm({ profile }: { profile: Profile }) {
         {/* i18n-ignore: a sample link */}
         <Input id="pf-reviews" name="reviewsUrl" inputMode="url" defaultValue={profile.reviewsUrl ?? ""} placeholder="https://g.page/r/…" error={errors.reviewsUrl} aria-describedby="pf-reviews-hint" />
         <p id="pf-reviews-hint" className="mt-1 text-sm text-text-muted">{t("profile.reviewsHint")}</p>
+      </div>
+      {errors.form && <p role="alert" className="text-danger">{errors.form}</p>}
+      {state.status === "saved" && <p role="status" className="text-success">{t("profile.saved")}</p>}
+      <div><Button type="submit" loading={pending}>{t("common.save")}</Button></div>
+    </form>
+  );
+}
+
+/** B35: the opt-in to the public /experts directory. Off until the host switches it on and picks a field. */
+export function ListingForm({ listing }: { listing: Listing }) {
+  const { t } = useHostI18n();
+  const [state, action, pending] = useActionState(saveListingAction, idle);
+  const errors = state.status === "error" ? state.errors : {};
+  return (
+    <form action={action} className="grid max-w-xl gap-4">
+      <div>
+        <h2 className="font-semibold text-text">{t("profile.listingTitle")}</h2>
+        <p id="pf-listing-hint" className="mt-1 text-sm text-text-muted">{t("profile.listingIntro")} {t("profile.listingNeedsOffer")}</p>
+      </div>
+      <label className="flex min-h-11 items-center gap-3 text-text">
+        <input type="checkbox" name="listed" defaultChecked={listing.listed} aria-describedby="pf-listing-hint"
+          className={`h-5 w-5 rounded-sm border-border-input accent-accent ${focusRing}`} />
+        <span className="font-semibold">{t("profile.listingToggle")}</span>
+      </label>
+      <div>
+        <Label htmlFor="pf-field">{t("profile.listingField")}</Label>
+        <select id="pf-field" name="field" defaultValue={listing.field ?? ""} aria-invalid={errors.field ? true : undefined}
+          aria-describedby={errors.field ? "pf-field-error" : undefined}
+          className={`mt-1 block h-11 w-full rounded-md border bg-card px-3 text-base text-text ${errors.field ? "border-danger" : "border-border-input"} ${focusRing}`}>
+          <option value="">{t("profile.listingPickField")}</option>
+          {LISTING_FIELDS.map((f) => <option key={f.slug} value={f.slug}>{t(f.hostKey)}</option>)}
+        </select>
+        {errors.field && <p id="pf-field-error" className="mt-1 text-sm text-danger">{errors.field}</p>}
       </div>
       {errors.form && <p role="alert" className="text-danger">{errors.form}</p>}
       {state.status === "saved" && <p role="status" className="text-success">{t("profile.saved")}</p>}

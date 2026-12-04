@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { ProfileForm, ProfilePhotoForm } from "@/components/ProfileForm";
+import { ListingForm, ProfileForm, ProfilePhotoForm } from "@/components/ProfileForm";
 import { Card } from "@/components/ui/Card";
 import { authEnabled } from "@/lib/auth/auth";
-import { requireHost } from "@/lib/auth/session";
+import { getHostContext, requireHost } from "@/lib/auth/session";
 import { getPool } from "@/lib/data/pg-store";
 import { getProfile } from "@/lib/profile";
+import { getListing } from "@/lib/marketplace/marketplace";
 import { resolveBaseUrl } from "@/lib/auth/auth";
 import type { HostI18n } from "@/lib/i18n/host/format";
 import { getHostI18n } from "@/lib/i18n/host/server";
@@ -17,6 +18,9 @@ export default async function ProfileSettingsPage() {
   const { t, tNodes } = i18n;
   const db = authEnabled() ? getPool(process.env.DATABASE_URL as string) : null;
   const profile = db ? await getProfile(db, user.id) : null;
+  // Listing in the directory is the owner's own choice, so it isn't offered while managing someone else's account.
+  const acting = (await getHostContext())?.acting === true;
+  const listing = db && !acting ? await getListing(db, user.id) : null;
   return (
     <div>
       <h1 className="font-display text-xl text-text">{t("profile.title")}</h1>
@@ -29,6 +33,7 @@ export default async function ProfileSettingsPage() {
         <>
           <Card className="mt-6 max-w-xl"><ProfilePhotoForm photoUrl={profile.hasPhoto ? `/api/photo/${user.slug}?v=${profile.photoVersion}` : null} /></Card>
           <Card className="mt-6 max-w-xl"><ProfileForm profile={profile} /></Card>
+          {listing && <Card className="mt-6 max-w-xl"><ListingForm listing={listing} /></Card>}
         </>
       )}
       <EmbedCard base={(resolveBaseUrl() ?? "").replace(/\/+$/, "")} slug={user.slug} i18n={i18n} />
