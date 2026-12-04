@@ -2,7 +2,7 @@
 // TEST_DATABASE_URL; uses its own database <name>_wab, dropped and recreated on every run).
 import { createHmac, randomBytes } from "node:crypto";
 import pg from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { migrate } from "../../../scripts/migrate";
 import { seed } from "../../../scripts/seed";
 import { createPgStore } from "../data/pg-store";
@@ -152,6 +152,10 @@ describe.skipIf(!BASE)("WhatsApp booking messages from the host's number (Postgr
   });
 
   it("falls back to Hourhand's number when the host's is off or over its daily cap, within the host's plan", async () => {
+    // Hourhand's own number is set up here, so a booking queues WhatsApp even with the host's number off.
+    const env = { WHATSAPP_PHONE_NUMBER_ID: platform.phoneNumberId, WHATSAPP_ACCESS_TOKEN: platform.accessToken, WHATSAPP_APP_SECRET: platform.appSecret, WHATSAPP_VERIFY_TOKEN: platform.verifyToken };
+    Object.assign(process.env, env);
+    onTestFinished(() => { for (const k of Object.keys(env)) delete process.env[k]; });
     await setPlan("solo");
     const off = await book();
     await run(platform);
