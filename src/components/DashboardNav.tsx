@@ -195,7 +195,14 @@ export function MobileMenu({ acting = false, brand, footer }: { acting?: boolean
     closeRef.current?.focus();
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // The sheet is hidden from lg up; close it there so the desktop page isn't left unable to scroll.
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const onWide = (e: MediaQueryListEvent) => {
+      if (e.matches) setOpen(false);
+    };
+    wide.addEventListener("change", onWide);
     return () => {
+      wide.removeEventListener("change", onWide);
       document.body.style.overflow = overflow;
     };
   }, [open]);
@@ -249,6 +256,10 @@ export function MobileMenu({ acting = false, brand, footer }: { acting?: boolean
           <div aria-hidden="true" onClick={close} className="fixed inset-0 z-30 bg-bg/80 backdrop-blur-sm" />
           <div
             ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("nav.main")}
+            tabIndex={-1}
             onClick={onPanelClick}
             className="fixed inset-y-0 left-0 z-40 flex w-(--hh-sidebar) max-w-[85vw] flex-col border-r border-border bg-surface shadow-pop"
           >
