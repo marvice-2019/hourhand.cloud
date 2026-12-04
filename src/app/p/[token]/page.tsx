@@ -10,7 +10,7 @@ import { getPool } from "@/lib/data/pg-store";
 import { whatsappOffered } from "@/lib/whatsapp-offer";
 import { smsOffered } from "@/lib/sms/offer";
 import { formatDate, formatTime, zoneName } from "@/lib/format";
-import { purchaseByToken, purchaseSessions } from "@/lib/packages/packages";
+import { purchaseByToken, purchaseProducts, purchaseSessions } from "@/lib/packages/packages";
 import { guestDurations } from "@/lib/durations";
 import { requestPaymentDeps } from "@/lib/payments/request-deps";
 import { settleStripeSession } from "@/lib/payments/stripe-checkout";
@@ -39,7 +39,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
   const now = new Date();
   const left = purchase.sessions - purchase.used;
   const expired = purchase.expiresAt !== null && purchase.expiresAt <= now;
-  const sessions = await purchaseSessions(db!, purchase.id);
+  const [sessions, extras] = await Promise.all([purchaseSessions(db!, purchase.id), purchaseProducts(db!, purchase.id)]);
   const questions = (await store.listCustomQuestions(host.id, eventType.id))
     .sort((a, b) => a.position - b.position)
     .map(toIntakeQuestion);
@@ -69,6 +69,15 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
         </div>
       )}
       {purchase.status === "failed" && <p className="mt-6 max-w-md text-danger" role="alert">No payment came through for this package, so nothing was charged. Buy it again from {host.name}&apos;s booking page.</p>}
+
+      {extras.length > 0 && (
+        <section aria-labelledby="extras" className="mt-8 max-w-md">
+          <h2 id="extras" className="font-semibold text-text">Included with your package</h2>
+          <ul className="mt-2 grid gap-2">
+            {extras.map((x) => <li key={x.token}><Link href={`/d/${x.token}`} className="font-semibold text-accent underline">{x.title}</Link></li>)}
+          </ul>
+        </section>
+      )}
 
       {sessions.length > 0 && (
         <section aria-labelledby="booked" className="mt-8 max-w-md">

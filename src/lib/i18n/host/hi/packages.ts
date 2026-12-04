@@ -35,4 +35,8 @@ export const packages: Record<keyof typeof en, string> = {
   "packages.errorSessions": "{min} से {max} सेशन डालें।",
   "packages.errorPrice": "रुपयों में कीमत डालें, जैसे 499 या 499.50 (कम से कम ₹1)।",
   "packages.errorValidDays": "{min} से {max} दिन डालें।",
+  "packages.includeProducts": "डिजिटल प्रोडक्ट शामिल करें (वैकल्पिक)",
+  "packages.includeProductsHelp": "ज़्यादा से ज़्यादा {max}. खरीदने वाले को ये पैकेज के साथ मुफ़्त मिलते हैं, उनके पैकेज पेज पर।",
+  "packages.includes": "शामिल: {products}",
+  "packages.errorProducts": "अपने ही प्रोडक्ट में से ज़्यादा से ज़्यादा {max} चुनें।",
 };

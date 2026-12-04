@@ -9,7 +9,8 @@ import { paymentAccount, priceCurrency } from "@/lib/payments/host-payments";
 import { store } from "@/lib/data";
 import { getPool } from "@/lib/data/pg-store";
 import { getHostI18n } from "@/lib/i18n/host/server";
-import { listPackages, listPurchases } from "@/lib/packages/packages";
+import { listPackages, listPurchases, PACKAGE_PRODUCTS_MAX, packageProducts } from "@/lib/packages/packages";
+import { listProducts } from "@/lib/products/products";
 
 export const dynamic = "force-dynamic";
 
@@ -18,9 +19,11 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
   const { t, date, money } = await getHostI18n();
   const { error } = await searchParams;
   const db = authEnabled() ? getPool(process.env.DATABASE_URL as string) : null;
-  const [eventTypes, packages, purchases, account] = await Promise.all([
+  const [eventTypes, packages, purchases, account, products] = await Promise.all([
     store.listEventTypes(user.id), db ? listPackages(db, user.id) : [], db ? listPurchases(db, user.id) : [], db ? paymentAccount(db, user.id) : null,
+    db ? listProducts(db, user.id) : [],
   ]);
+  const included = db ? await packageProducts(db, packages.map((p) => p.id)) : new Map<string, { id: string; title: string }[]>();
   const names = new Map(eventTypes.map((e) => [e.id, e.name]));
   const bookable = eventTypes.filter((e) => e.active && e.kind === "one_on_one").map(({ id, name }) => ({ id, name }));
   const tz = user.timezone;
@@ -31,7 +34,7 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
       <p className="mt-2 max-w-xl text-text-muted">{t("packages.intro")}</p>
       {error === "not_found" && <p role="alert" className="mt-4 rounded-md bg-danger-bg p-3 text-sm text-danger">{t("packages.notFound")}</p>}
 
-      <Card className="mt-6 max-w-xl"><h2 className="mb-4 font-semibold text-text">{t("packages.new")}</h2><PackageForm eventTypes={bookable} currency={priceCurrency(account)} /></Card>
+      <Card className="mt-6 max-w-xl"><h2 className="mb-4 font-semibold text-text">{t("packages.new")}</h2><PackageForm eventTypes={bookable} products={products.map(({ id, title }) => ({ id, title }))} maxProducts={PACKAGE_PRODUCTS_MAX} currency={priceCurrency(account)} /></Card>
 
       <section aria-labelledby="pk-list" className="mt-8">
         <h2 id="pk-list" className="font-semibold text-text">{t("packages.yours")}</h2>
@@ -44,6 +47,9 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
                   <p className="text-sm text-text-muted">
                     {t("packages.summary", { sessions: p.sessions, eventType: names.get(p.eventTypeId) ?? t("packages.eventTypeFallback"), price: money(p.priceMinor, p.currency), days: p.validDays })}
                   </p>
+                  {(included.get(p.id) ?? []).length > 0 && (
+                    <p className="text-sm text-text-muted">{t("packages.includes", { products: included.get(p.id)!.map((x) => x.title).join(", ") })}</p>
+                  )}
                   <div className="flex flex-wrap items-center gap-3">
                     <CopyLinkButton path={`/pkg/${p.id}`} />
                     <form action={togglePackage}>

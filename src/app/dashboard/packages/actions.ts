@@ -9,7 +9,7 @@ import { isNamedError } from "@/lib/data/types";
 import { getHostI18n } from "@/lib/i18n/host/server";
 import { formatAmount } from "@/lib/money";
 import { paymentAccount, priceCurrency } from "@/lib/payments/host-payments";
-import { createPackage, PACKAGE_LIMITS, setPackageActive, validatePackageForm } from "@/lib/packages/packages";
+import { createPackage, PACKAGE_LIMITS, PACKAGE_PRODUCTS_MAX, setPackageActive, validatePackageForm } from "@/lib/packages/packages";
 
 // Each action checks the session itself; every query takes the signed-in host's id, so another host's package or event
 // type is simply not found.
@@ -40,8 +40,13 @@ export async function createPackageAction(_prev: PackageFormState, form: FormDat
   }
   try {
     const pool = getPool(process.env.DATABASE_URL as string);
-    await createPackage(pool, user.id, { ...v.value, currency: priceCurrency(await paymentAccount(pool, user.id)) });
+    const productIds = form.getAll("productIds").map(String).filter(Boolean);
+    if (productIds.length > PACKAGE_PRODUCTS_MAX) return { status: "error", errors: { productIds: t("packages.errorProducts", { max: PACKAGE_PRODUCTS_MAX }) } };
+    await createPackage(pool, user.id, { ...v.value, productIds, currency: priceCurrency(await paymentAccount(pool, user.id)) });
   } catch (error) {
+    if (isNamedError(error, "NotFoundError") && (error as Error).message.startsWith("Product")) {
+      return { status: "error", errors: { productIds: t("packages.errorProducts", { max: PACKAGE_PRODUCTS_MAX }) } };
+    }
     if (isNamedError(error, "NotFoundError")) return { status: "error", errors: { eventTypeId: t("packages.eventTypeUnavailable") } };
     throw error;
   }
