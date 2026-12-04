@@ -13,7 +13,8 @@ import {
   contactCounts, DAILY_CAP, freeSendLink, getAccount, listCampaigns, listLiveContacts, listTemplates, MAX_IMPORT_LINES, termsAccepted,
   type CampaignRow, type MarketingAccount, type MarketingTemplate,
 } from "@/lib/wa-marketing/marketing";
-import { acceptTermsAction, connectAction, disconnectAction, importAction, sendAction } from "./actions";
+import { bookingSettings, BOOKING_LANGUAGES, checkBookingTemplates, TEMPLATE_GUIDE, type BookingSettings, type TemplateCheck, type TemplateState } from "@/lib/wa-marketing/bookings";
+import { acceptTermsAction, bookingsAction, connectAction, disconnectAction, importAction, sendAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,12 @@ const RESULTS: Record<string, [HostKey, boolean]> = {
   full: ["campaigns.rFull", false], params: ["campaigns.rParams", false], noContacts: ["campaigns.rNoContacts", false],
   terms: ["campaigns.rTerms", false], termsAccepted: ["campaigns.rTermsAccepted", true], notConnected: ["campaigns.rNotConnected", false], template: ["campaigns.rTemplate", false],
   demo: ["campaigns.rDemo", false],
+  bookingsOn: ["campaigns.rBookingsOn", true], bookingsOff: ["campaigns.rBookingsOff", true], bookingsNotReady: ["campaigns.rBookingsNotReady", false],
 };
+const T_STATE: Record<TemplateState, [HostKey, string]> = {
+  ok: ["campaigns.tOk", "text-success"], missing: ["campaigns.tMissing", "text-text-muted"], pending: ["campaigns.tPending", "text-text-muted"], wrong_shape: ["campaigns.tWrong", "text-danger"],
+};
+const LANG: Record<(typeof BOOKING_LANGUAGES)[number], HostKey> = { en: "campaigns.langEn", hi: "campaigns.langHi" };
 const STATUS: Record<string, HostKey> = { sending: "campaigns.sSending", done: "campaigns.sDone", cancelled: "campaigns.sCancelled" };
 const PAGE = 50;
 const field = `mt-1 block w-full rounded-md border border-border-input bg-card px-3 py-2 text-base text-text ${focusRing}`;
@@ -44,6 +50,12 @@ export default async function WhatsAppPage({ searchParams }: { searchParams: Pro
     : [null as MarketingAccount | null, { live: 0, optedOut: 0 }, [] as CampaignRow[]];
   let templates: MarketingTemplate[] | null = [];
   if (pool && account && allowed) templates = await listTemplates(pool, tokenKey(), user.id).catch(() => null);
+  // B36: where the host's three booking templates stand with Meta, and whether booking messages go from their number.
+  let bookingCheck: TemplateCheck | null = null;
+  let bookings: BookingSettings | null = null;
+  if (pool && account && allowed) {
+    [bookingCheck, bookings] = await Promise.all([checkBookingTemplates(pool, tokenKey(), user.id).catch(() => null), bookingSettings(pool, user.id)]);
+  }
   const chosen = templates?.find((x) => `${x.name}:${x.language}` === q.t) ?? null;
   const freeMessage = (q.free ?? "").slice(0, 1000);
   const from = Math.max(0, Number(q.from) || 0);
@@ -148,6 +160,42 @@ export default async function WhatsAppPage({ searchParams }: { searchParams: Pro
               </form>
             </>
           )}
+        </Card>
+      )}
+
+      {allowed && account && (
+        <Card className="mt-6">
+          <h2 id="bookings" className="mb-1 font-semibold text-text">{t("campaigns.bookingsHeading")}</h2>
+          <p className="text-sm text-text-muted">{t("campaigns.bookingsHelp", { cap: DAILY_CAP })}</p>
+          <p className={`mt-3 ${bookings?.enabled ? "text-success" : "text-text"}`}>{t(bookings?.enabled ? "campaigns.bookingsOn" : "campaigns.bookingsOff")}</p>
+          <p className="mt-3 text-sm text-text">{t("campaigns.bookingsSteps")}</p>
+          {bookingCheck === null && <p className="mt-3 text-danger">{t("campaigns.tCheckFailed")}</p>}
+          <ul className="mt-3 grid gap-3">
+            {TEMPLATE_GUIDE.map((g) => (
+              <li key={g.name} className="rounded-md border border-border p-3">
+                <p className="font-mono font-semibold text-text">{g.name}</p>
+                {BOOKING_LANGUAGES.map((lang) => (
+                  <div key={lang} className="mt-2">
+                    <p className="text-sm text-text">
+                      {t(LANG[lang])}
+                      {bookingCheck && <span className={`ms-2 ${T_STATE[bookingCheck[g.name][lang]][1]}`}>{t(T_STATE[bookingCheck[g.name][lang]][0])}</span>}
+                    </p>
+                    <p className="mt-1 whitespace-pre-line text-sm text-text-muted">{g[lang].body}</p>
+                    <p className="mt-1 text-sm text-text-muted">{t("campaigns.bookingsButtonLabel")}: {g[lang].button}</p>
+                  </div>
+                ))}
+              </li>
+            ))}
+          </ul>
+          <dl className="mt-3 grid gap-1 text-sm">
+            <dt className="text-text-muted">{t("campaigns.bookingsButtonUrl")}</dt>
+            {/* i18n-ignore: a URL, not copy */}
+            <dd className="break-all font-mono text-text">{`${baseUrl}/b/{{1}}`}</dd>
+          </dl>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <form action={bookingsAction}><input type="hidden" name="on" value="1" /><Button type="submit" size="sm">{t(bookings?.enabled ? "campaigns.bookingsRecheck" : "campaigns.bookingsTurnOn")}</Button></form>
+            {bookings?.enabled && <form action={bookingsAction}><input type="hidden" name="on" value="0" /><Button type="submit" size="sm" variant="secondary">{t("campaigns.bookingsTurnOff")}</Button></form>}
+          </div>
         </Card>
       )}
 

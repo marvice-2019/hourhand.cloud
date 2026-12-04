@@ -67,7 +67,8 @@ const MIN = 60_000;
  * hear about it, the host does not get one email per booking. `confirm: false` queues a booking's reminders and
  * calendar write but not its confirmations. Each row has a dedupe key, so queueing twice sends once. The guest's
  * confirmation, day-ahead reminder and change notices also go on WhatsApp when they ticked it for their phone, haven't
- * replied STOP, and WhatsApp is set up here (`whatsapp`); whether the host's plan covers it is checked when it sends.
+ * replied STOP, and WhatsApp is set up here (`whatsapp`) or the host sends from their own number (B36); which number it
+ * goes from, and whether the host's plan covers it, is decided when it sends.
  * The same messages go by SMS instead when the guest ticked "text me" for an Indian mobile and SMS is set up (`sms`),
  * but never on both channels: WhatsApp wins, and src/lib/sms falls back to a text if the WhatsApp message can't go.
  * The host's own emails also go as phone alerts when phone alerts are set up here (`push`) and the host turned them on
@@ -84,6 +85,8 @@ export async function queueBookingNotifications(
         where c.user_id = b.host_id and c.is_add_to and cc.status <> 'disconnected' and octet_length(cc.credentials_encrypted) > 0) as add_to_calendar,
        exists (select 1 from calendar_connections cc where cc.user_id = b.host_id) as has_calendar,
        exists (select 1 from push_subscriptions ps where ps.user_id = b.host_id) as host_push,
+       -- B36: the host sends booking messages from their own WhatsApp number, so WhatsApp works here without Hourhand's.
+       exists (select 1 from wa_marketing_accounts wa where wa.host_id = b.host_id and wa.bookings_enabled) as host_wa,
        b.external_event_id, b.location_kind, b.zoom_meeting_id,
        ${ZOOM_READY_SQL("b.host_id")} as zoom_ready,
        (select p.zoom_meeting_id from bookings p where p.id = b.rescheduled_from_id) as previous_zoom_meeting_id,
@@ -96,7 +99,7 @@ export async function queueBookingNotifications(
   if (!b) return;
   const start = new Date(b.start_at);
   const queued: { kind: NotificationKind; channel: "email" | "calendar" | "whatsapp" | "sms" | "video" | "push"; to: string; sendAt: Date; key: string }[] = [];
-  const phone = whatsapp && b.whatsapp_opt_in ? waNumber(b.guest_phone) : null;
+  const phone = (whatsapp || b.host_wa) && b.whatsapp_opt_in ? waNumber(b.guest_phone) : null;
   const optedOut = phone !== null && (await db.query("select 1 from whatsapp_opt_outs where phone = $1", [phone])).rowCount! > 0;
   const textTo = phone && !optedOut ? null : await smsRecipient(db, b.guest_phone, b.sms_opt_in, sms);
   const toWhatsApp = (kind: BookingEmailKind, sendAt: Date, suffix = "") => {
