@@ -31,6 +31,7 @@ export const nav = {
   "nav.plan": "Plan",
   "nav.referrals": "Referrals",
   "nav.settings": "Settings",
+  "nav.help": "Help centre",
   "nav.main": "Main",
   "nav.menu": "Menu",
   "nav.close": "Close",

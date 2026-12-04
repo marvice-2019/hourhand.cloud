@@ -32,6 +32,7 @@ export const nav: Record<keyof typeof en, string> = {
   "nav.plan": "प्लान",
   "nav.referrals": "रेफ़रल",
   "nav.settings": "सेटिंग्स",
+  "nav.help": "सहायता केंद्र",
   "nav.main": "मुख्य मेन्यू",
   "nav.menu": "मेन्यू",
   "nav.close": "बंद करें",
