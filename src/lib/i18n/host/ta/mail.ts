@@ -159,6 +159,7 @@ export const mail: Record<keyof typeof en, string> = {
   "mail.hQuestion": "உங்களுக்கு ஒரு புதிய கேள்வி வந்துள்ளது",
   "mail.iQuestion": "{guest} <{email}> உங்களிடம் ஒரு கேள்வி கேட்டுள்ளார். Hourhand-இல் பதில் அளியுங்கள், உங்கள் பதில் அவருக்கு மின்னஞ்சலில் கிடைக்கும்.",
   "mail.rQuestion": "கேள்வி",
+  "mail.rFiles": "இணைக்கப்பட்ட கோப்புகள்",
   "mail.rAnswerBy": "பதில் அளிக்க வேண்டிய நாள்",
   "mail.subjQuestionDue": "{guest} இன் கேள்விக்கு நாளைக்குள் பதில் அளியுங்கள்",
   "mail.hQuestionDue": "ஒரு கேள்விக்கு ஒரு நாளில் பதில் அளிக்க வேண்டும்",

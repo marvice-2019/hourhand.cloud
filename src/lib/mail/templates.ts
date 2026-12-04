@@ -626,9 +626,19 @@ export function renderAccountReviewMail(c: { action: keyof typeof REVIEW_MAIL; u
 export interface QuestionMailContext {
   hostName: string; hostEmail: string; guestName: string; guestEmail: string; question: string; answer: string | null;
   priceMinor: number; dueAt: Date | null; timezone: string; guestUrl: string; dashboardUrl: string; hostLocale?: string | null;
+  /** B32: files on each side, and the link the host sent with the answer. */
+  guestFiles?: number; answerFiles?: number; answerLink?: string | null;
 }
 
 const excerpt = (s: string, n = 400) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+function answerRows(c: QuestionMailContext): Row[] {
+  const rows: Row[] = [["Your question", excerpt(c.question)]];
+  if (c.answer) rows.push(["Answer", c.answer]);
+  if (c.answerLink) rows.push(["Link", c.answerLink]);
+  if (c.answerFiles) rows.push(["Files", c.answerFiles === 1 ? "1 file, on your page" : `${c.answerFiles} files, on your page`]);
+  return rows;
+}
 
 /** Ask a question (B19): the host's note of a new question, and the guest's answer or the news that it was declined. */
 export function renderQuestionMail(kind: QuestionEmailKind, c: QuestionMailContext): RenderedMail {
@@ -663,6 +673,7 @@ export function renderQuestionMail(kind: QuestionEmailKind, c: QuestionMailConte
     const rows: Row[] = [[h(c, "mail.rQuestion"), excerpt(c.question)]];
     if (c.priceMinor > 0) rows.push([h(c, "mail.rPaid"), hostMoney(c.priceMinor, "INR", l)]);
     if (c.dueAt) rows.push([h(c, "mail.rAnswerBy"), formatDate(c.dueAt, c.timezone, l)]);
+    if (c.guestFiles) rows.push([h(c, "mail.rFiles"), String(c.guestFiles)]);
     return render(h(c, "mail.subjQuestion", { guest: c.guestName }), {
       heading: h(c, "mail.hQuestion"), intro: h(c, "mail.iQuestion", { guest: c.guestName, email: c.guestEmail }),
       rows, link: { label: h(c, "mail.openInHourhand"), url: c.dashboardUrl }, footer: hostFooter(c),
@@ -671,8 +682,8 @@ export function renderQuestionMail(kind: QuestionEmailKind, c: QuestionMailConte
   if (kind === "question_answer_guest") {
     return render(`${c.hostName} answered your question`, {
       heading: "Your answer", intro: `Hi ${c.guestName}, ${c.hostName} has answered your question.`,
-      rows: [["Your question", excerpt(c.question)], ["Answer", c.answer ?? ""]],
-      link: { label: "See it on its own page", url: c.guestUrl },
+      rows: answerRows(c),
+      link: { label: c.answerFiles ? "Open your page to download the files" : "See it on its own page", url: c.guestUrl },
       footer: `Sent by Hourhand for ${c.hostName}. Reply to this email to reach them.`,
     }, { replyTo: c.hostEmail });
   }

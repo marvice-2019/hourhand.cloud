@@ -158,6 +158,7 @@ export const mail = {
   "mail.hQuestion": "You have a new question",
   "mail.iQuestion": "{guest} <{email}> asked you a question. Answer it in Hourhand and they get your answer by email.",
   "mail.rQuestion": "Question",
+  "mail.rFiles": "Files attached",
   "mail.rAnswerBy": "Answer by",
   "mail.subjQuestionDue": "Answer {guest}'s question by tomorrow",
   "mail.hQuestionDue": "A question is due in a day",
