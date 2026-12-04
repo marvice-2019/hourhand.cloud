@@ -132,5 +132,6 @@ function why(v: SlotVerdict, et: EventType, tz: string, { t, time }: HostI18n, c
       return t("availability.whyCalendar", { calendar: name, ...range() });
     }
     case "poll": return t("availability.whyPoll", range());
+    case "cohort": return t("availability.whyCohort", range());
   }
 }

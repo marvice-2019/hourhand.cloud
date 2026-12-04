@@ -23,6 +23,7 @@ import { referrals } from "./referrals";
 import { routing } from "./routing";
 import { push } from "./push";
 import { products } from "./products";
+import { cohorts } from "./cohorts";
 import { questions } from "./questions";
 import { campaigns } from "./campaigns";
 import { intReq } from "./intReq";
@@ -36,5 +37,5 @@ import { settings } from "./settings";
 import { voice } from "./voice";
 
 export const ta: HostCatalog = {
-  ...analytics, ...availability, ...campaigns, ...bookings, ...calendars, ...clients, ...common, ...domain, ...earnings, ...eventTypes, ...feedback, ...getBooked, ...intake, ...integrations, ...intReq, ...byo, ...invoices, ...links, ...mail, ...memberships, ...nav, ...offers, ...packages, ...plan, ...polls, ...profile, ...products, ...push, ...questions, ...referrals, ...routing, ...seat, ...settings, ...voice,
+  ...analytics, ...availability, ...campaigns, ...bookings, ...calendars, ...clients, ...common, ...domain, ...earnings, ...eventTypes, ...feedback, ...getBooked, ...intake, ...integrations, ...intReq, ...byo, ...invoices, ...links, ...mail, ...memberships, ...nav, ...offers, ...packages, ...plan, ...polls, ...profile, ...products, ...cohorts, ...push, ...questions, ...referrals, ...routing, ...seat, ...settings, ...voice,
 };

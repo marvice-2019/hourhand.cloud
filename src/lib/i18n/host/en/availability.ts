@@ -143,5 +143,6 @@ export const availability = {
   "availability.whyCalendar": "Busy in {calendar}, {from} to {to}.",
   "availability.whyCalendarUnnamed": "your calendar",
   "availability.whyPoll": "Held for an open meeting poll, {from} to {to}.",
+  "availability.whyCohort": "Taken by a session of one of your cohorts, {from} to {to}.",
   "availability.whyStale": "Hidden until your calendars sync.",
 } as const;

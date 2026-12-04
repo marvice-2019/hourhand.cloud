@@ -183,4 +183,9 @@ export const mail: Record<keyof typeof en, string> = {
   "mail.iIntReqDone": "உங்கள் தனிப்பயன் ஒருங்கிணைப்பு தயார்.",
   "mail.rIntReq": "கோரிக்கை",
   "mail.rIntReqNote": "குழுவின் குறிப்பு",
+  "mail.subjCohortSale": "{cohort}-இல் புதிய இடம்",
+  "mail.hCohortSale": "உங்கள் கோஹார்ட்டில் ஒருவர் சேர்ந்துள்ளார்",
+  "mail.iCohortSale": "{guest} {cohort}-இல் ஒரு இடத்தைப் பெற்றுள்ளார். அவருக்கு தேதிகளும் சேரும் லிங்க்கும் கிடைத்துவிட்டன, ஒவ்வொரு அமர்வுக்கும் ஒரு நாள் முன் நினைவூட்டல் வரும்.",
+  "mail.rCohort": "கோஹார்ட்",
+  "mail.rSeatsLeft": "மீதமுள்ள இடங்கள்",
 };

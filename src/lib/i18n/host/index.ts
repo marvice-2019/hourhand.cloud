@@ -29,6 +29,7 @@ import { referrals } from "./en/referrals";
 import { routing } from "./en/routing";
 import { push } from "./en/push";
 import { products } from "./en/products";
+import { cohorts } from "./en/cohorts";
 import { questions } from "./en/questions";
 import { campaigns } from "./en/campaigns";
 import { intReq } from "./en/intReq";
@@ -41,7 +42,7 @@ import { ta } from "./ta";
 
 const en = {
   ...common, ...nav, ...bookings, ...clients, ...profile, ...eventTypes, ...links, ...packages, ...earnings, ...invoices,
-  ...availability, ...calendars, ...integrations, ...domain, ...plan, ...seat, ...settings, ...mail, ...polls, ...getBooked, ...memberships, ...feedback, ...offers, ...analytics, ...voice, ...intake, ...referrals, ...routing, ...push, ...questions, ...products, ...campaigns, ...intReq, ...byo,
+  ...availability, ...calendars, ...integrations, ...domain, ...plan, ...seat, ...settings, ...mail, ...polls, ...getBooked, ...memberships, ...feedback, ...offers, ...analytics, ...voice, ...intake, ...referrals, ...routing, ...push, ...questions, ...products, ...cohorts, ...campaigns, ...intReq, ...byo,
 };
 
 export type HostKey = keyof typeof en;

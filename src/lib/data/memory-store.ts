@@ -309,6 +309,10 @@ export function createMemoryStore(seed: Seed = buildSeed(new Date())): DataStore
     async listPollHolds() {
       return [];
     },
+    // Cohorts (B31) need Postgres too.
+    async listCohortHolds() {
+      return [];
+    },
     async rescheduleBooking(hostId, bookingId, startAt, idempotencyKey, by = "guest") {
       const repeat = db.bookings.find((b) => b.idempotencyKey === idempotencyKey);
       if (repeat) {

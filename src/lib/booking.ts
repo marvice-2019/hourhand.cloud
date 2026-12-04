@@ -109,26 +109,28 @@ export async function checkDay(store: DataStore, host: User, eventType: EventTyp
   const day = Date.parse(`${date}T00:00:00Z`);
   // A day is at most 26 hours long in any zone; the busy times and holds around it are enough.
   const from = new Date(day - 2 * DAY), to = new Date(day + 3 * DAY);
-  const [connections, busy, holds, bookings] = await Promise.all([
+  const [connections, busy, holds, cohorts, bookings] = await Promise.all([
     store.listCalendarConnections(host.id),
     store.listBusyBlocks(host.id, from, to),
     store.listPollHolds(host.id, from, to, now),
+    store.listCohortHolds(host.id, from, to),
     store.listBookings(host.id),
   ]);
   const check = explainDay({
     eventType, schedule, rules, now, syncStale: isSyncStale(connections, now), bookings,
-    busyBlocks: [...busy, ...holds.map((h) => ({ ...h, kind: "poll" as const }))],
+    busyBlocks: [...busy, ...holds.map((h) => ({ ...h, kind: "poll" as const })), ...cohorts.map((h) => ({ ...h, kind: "cohort" as const }))],
   }, date);
   return { ...check, timezone: schedule.timezone, scheduleId: schedule.id, scheduleName: schedule.name };
 }
 
-/** The host's busy calendar time around [from, to), plus the times their open meeting polls hold, which block slots the same way. */
+/** The host's busy calendar time around [from, to), plus the times their open meeting polls hold and their cohort sessions (B31), which block slots the same way. */
 async function busyWithPollHolds(store: DataStore, hostId: string, from: Date, to: Date, now: Date): Promise<{ start: Date; end: Date }[]> {
-  const [busy, holds] = await Promise.all([
+  const [busy, holds, cohorts] = await Promise.all([
     store.listBusyBlocks(hostId, new Date(from.getTime() - DAY), new Date(to.getTime() + DAY)),
     store.listPollHolds(hostId, new Date(from.getTime() - DAY), new Date(to.getTime() + DAY), now),
+    store.listCohortHolds(hostId, new Date(from.getTime() - DAY), new Date(to.getTime() + DAY)),
   ]);
-  return [...busy, ...holds];
+  return [...busy, ...holds, ...cohorts];
 }
 
 type Target = { host: User; eventType: EventType; linkToken: string | null };

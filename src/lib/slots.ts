@@ -7,8 +7,11 @@ const DAY = 86_400_000;
 export const SYNC_STALE_AFTER_MINUTES = 15;
 
 type Range = { start: Date; end: Date };
-/** Busy time from a calendar (with its calendar's id when known), or, kind "poll", a time an open meeting poll holds. */
-export type BusyRange = Range & { calendarId?: string; kind?: "poll" };
+/**
+ * Busy time from a calendar (with its calendar's id when known), or, kind "poll", a time an open meeting poll holds, or,
+ * kind "cohort", one of the host's cohort sessions (B31).
+ */
+export type BusyRange = Range & { calendarId?: string; kind?: "poll" | "cohort" };
 
 export interface SlotInput {
   eventType: Pick<
@@ -108,7 +111,7 @@ export function computeSlotSeats(input: SlotInput): { start: Date; seatsLeft: nu
 
 /** B15: why a start the host's hours offer isn't open to guests, in the order a host would look. null means open. */
 export type SlotReason =
-  | "sync_stale" | "past" | "notice" | "window" | "class_full" | "day_full" | "week_full" | "booking" | "calendar" | "poll";
+  | "sync_stale" | "past" | "notice" | "window" | "class_full" | "day_full" | "week_full" | "booking" | "calendar" | "poll" | "cohort";
 
 /** What a start clashed with: a booking (its start) or a busy time from a calendar or a meeting poll. */
 export interface SlotBlocker {
@@ -154,7 +157,7 @@ export function explainDay(input: Omit<SlotInput, "rangeStart" | "rangeEnd">, da
   };
 }
 
-type Busy = { start: number; end: number; startAt: number; bookingId: string | null; calendarId: string | null; poll: boolean };
+type Busy = { start: number; end: number; startAt: number; bookingId: string | null; calendarId: string | null; poll: boolean; cohort: boolean };
 
 interface Scan {
   tz: string;
@@ -215,10 +218,10 @@ function prepare(input: SlotInput): Scan {
     weeklyLimit: et.weeklyLimit ?? null,
     seatLimit: et.seatLimit ?? null,
     booked: confirmed.map((b) => ({
-      start: b.bufferedStart.getTime(), end: b.bufferedEnd.getTime(), startAt: b.startAt.getTime(), bookingId: b.id ?? null, calendarId: null, poll: false,
+      start: b.bufferedStart.getTime(), end: b.bufferedEnd.getTime(), startAt: b.startAt.getTime(), bookingId: b.id ?? null, calendarId: null, poll: false, cohort: false,
     })),
     busy: busyBlocks.map((b) => ({
-      start: b.start.getTime(), end: b.end.getTime(), startAt: b.start.getTime(), bookingId: null, calendarId: b.calendarId ?? null, poll: b.kind === "poll",
+      start: b.start.getTime(), end: b.end.getTime(), startAt: b.start.getTime(), bookingId: null, calendarId: b.calendarId ?? null, poll: b.kind === "poll", cohort: b.kind === "cohort",
     })),
     ownSeat: new Set(confirmed.filter((b) => b.eventTypeId === et.id && b.classKey).map((b) => `${b.bufferedStart.getTime()}:${b.bufferedEnd.getTime()}`)),
     seatsTaken,
@@ -266,7 +269,7 @@ function* dayStarts(s: Scan, day: number, rules: AvailabilityRule[]): Generator<
       const booking = s.booked.find(clashes);
       if (booking) { yield verdict("booking", booking); continue; }
       const busy = s.busy.find(clashes);
-      if (busy) { yield verdict(busy.poll ? "poll" : "calendar", busy); continue; }
+      if (busy) { yield verdict(busy.poll ? "poll" : busy.cohort ? "cohort" : "calendar", busy); continue; }
       yield verdict(null);
     }
   }
