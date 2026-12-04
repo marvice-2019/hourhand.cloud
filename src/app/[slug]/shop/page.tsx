@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookingFooter } from "@/components/BookingFooter";
+import { ProductPrice } from "@/components/ProductPrice";
 import { Card } from "@/components/ui/Card";
 import { focusRing } from "@/components/ui/focus";
 import { authEnabled } from "@/lib/auth/auth";
 import { getPool } from "@/lib/data/pg-store";
-import { formatAmount } from "@/lib/money";
 import { publicProducts } from "@/lib/products/products";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export default async function ShopPage({ params }: { params: Promise<{ slug: str
               <h2 className="font-semibold text-text">
                 <Link href={`/${host.slug}/shop/${p.slug}`} className={`underline ${focusRing}`}>{p.title}</Link>
               </h2>
-              <p className="mt-1 text-text-muted">{p.priceMinor > 0 ? formatAmount(p.priceMinor, "INR") : "Free"}</p>
+              <ProductPrice product={p} locale="en" className="mt-1" />
               {p.description && <p className="mt-2 line-clamp-3 whitespace-pre-line text-text">{p.description}</p>}
             </Card>
           </li>
