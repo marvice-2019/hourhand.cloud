@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AuthBanners, authNotices, withPlan, type ChoiceParams } from "@/components/auth/AuthBanners";
+import { AuthBanners, authNotices, logMicrosoftFailure, withPlan, type ChoiceParams } from "@/components/auth/AuthBanners";
 import { AuthMethods } from "@/components/auth/AuthMethods";
 import { Wordmark } from "@/components/auth/Wordmark";
 import { WorldClocks } from "@/components/auth/WorldClocks";
@@ -19,9 +19,10 @@ const dots = {
   WebkitMaskImage: "radial-gradient(ellipse at center, #000 30%, transparent 75%)",
 };
 
-export default async function SignInPage({ searchParams }: { searchParams: Promise<{ error?: string | string[]; closed?: string } & ChoiceParams> }) {
+export default async function SignInPage({ searchParams }: { searchParams: Promise<{ error?: string | string[]; error_description?: string | string[]; closed?: string } & ChoiceParams> }) {
   const params = await searchParams;
-  const { closed, errors } = authNotices(params);
+  const { closed, errors, detail } = authNotices(params);
+  logMicrosoftFailure({ errors, detail });
   if (authEnabled() && (await getSignedInUser())) redirect("/dashboard/event-types");
   const now = new Date().getTime();
 
@@ -37,7 +38,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
               <p className="mt-1 text-text-muted">Sign in to continue.</p>
               {(closed || errors.length > 0) && (
                 <div className="mt-5 grid gap-3">
-                  <AuthBanners closed={closed} errors={errors} />
+                  <AuthBanners closed={closed} errors={errors} detail={detail} />
                 </div>
               )}
               <div className="mt-6">
