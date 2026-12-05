@@ -46,4 +46,4 @@ Only an active plan can be paused, and only a paused plan can be resumed. Refres
 Nothing was charged or changed. Try again in a minute.
 
 ### I'm closing my account
-Cancel renewal here first. Deleting your account doesn't cancel the subscription for you. See [Download or delete your data](/help/account/download-or-delete-data).
+Deleting your account cancels your plan's renewal for you, so you aren't charged again. Nothing is refunded for the period you already paid for. See [Download or delete your data](/help/account/download-or-delete-data).

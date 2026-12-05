@@ -16,7 +16,7 @@ Let people ask you one written question, free or paid, and answer it from your d
 - You get a reminder a day before an answer is due.
 - A question still open a day after it's due is closed for you, and a paid one is refunded in full.
 - If you decline a paid question, it's refunded in full and the person is told.
-- Paid questions show in **Earnings** under **Questions & products**. They don't get GST invoices.
+- Paid questions show in **Earnings** under **Questions, products & cohorts**. They don't get GST invoices.
 
 ## Start taking questions
 1. Open [Questions](/dashboard/questions) in the dashboard menu.

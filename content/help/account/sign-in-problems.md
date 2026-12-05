@@ -66,7 +66,7 @@ A closed account can't be signed in to. See [Download or delete your data](/help
 New accounts may need approval before booking pages go live. You can sign in and set everything up meanwhile. Your pages go live once it's approved, and Hourhand emails you when that happens.
 
 ### "Your account wasn't approved" or "Your account is suspended"
-Your booking pages are hidden and take no new bookings. Write to the address shown in the message, or to support@hourhand.cloud, and a person will look into it.
+Your booking pages are hidden and take no new bookings. Write to support@hourhand.cloud, the address shown in the message, and a person will look into it.
 
 ### I don't see Google or Microsoft on the sign-in page
 Those buttons only show when they're switched on for this Hourhand server. Use an email link.

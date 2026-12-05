@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GAZETTED_HOLIDAYS, pickHolidayDates, upcomingHolidays } from "./holidays";
+import { GAZETTED_HOLIDAYS, missingHolidayYear, pickHolidayDates, upcomingHolidays } from "./holidays";
 
 describe("gazetted holidays", () => {
   it("are real dates in order with no repeats", () => {
@@ -18,5 +18,13 @@ describe("gazetted holidays", () => {
 
   it("blocks only real upcoming holiday dates from a submitted form", () => {
     expect(pickHolidayDates(["2026-11-08", "2026-11-08", "2026-10-02", "2026-12-01", "x"], "2026-10-11")).toEqual(["2026-11-08"]);
+  });
+
+  it("names the year the list doesn't cover yet", () => {
+    const list = [{ date: "2026-01-26", name: "Republic Day" }, { date: "2027-12-25", name: "Christmas Day" }];
+    expect(missingHolidayYear("2026-10-11", list)).toBeNull();
+    expect(missingHolidayYear("2027-01-02", list)).toBe(2028);
+    expect(missingHolidayYear("2027-12-31", list)).toBe(2028);
+    expect(missingHolidayYear("2029-03-01", list)).toBe(2029);
   });
 });

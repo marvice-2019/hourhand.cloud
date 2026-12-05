@@ -26,8 +26,11 @@ For a regional festival, use **Add an override** and choose **Unavailable all da
 Each blocked holiday appears under **Date overrides**. Remove it there to open that day again.
 
 ## If something goes wrong
+### "India hasn't published its holiday list" for next year yet
+The government publishes each year's list around the middle of the year before. Until it's in Hourhand, those dates don't show. Block the days you need with **Block a stretch of days** for now.
+
 ### "No holiday dates loaded for the coming year yet"
-The next year's list isn't in Hourhand yet. Block the days you need with **Block a stretch of days** for now.
+None of the coming year's holidays are in Hourhand yet. Block the days you need with **Block a stretch of days** for now.
 
 ### A moon-based holiday moved
 If the date changed, remove the old override and add one for the new date.

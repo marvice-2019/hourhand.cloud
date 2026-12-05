@@ -24,6 +24,7 @@ export const integrations = {
   "integrations.errorStripeConnected": "Stripe is connected. You take payments through one provider at a time: disconnect Stripe first.",
   "integrations.stripeTitle": "Stripe · take payments at booking (outside India)",
   "integrations.stripeBodyNoCut": "For hosts outside India. Payments go straight to your own Stripe account, in its currency; Hourhand never holds your money and takes no cut. Stripe sends guests their receipts.",
+  "integrations.stripeBodySplit": "For hosts outside India. Payments go straight to your own Stripe account, in its currency. Hourhand keeps its agreed commission of {percent}% from each payment as a Stripe fee. Stripe sends guests their receipts.",
   "integrations.stripeBody": "For hosts outside India. Payments go straight to your own Stripe account, in its currency; Hourhand never holds your money. Stripe sends guests their receipts.",
   "integrations.stripeReturnActive": "Stripe connected. Guests' payments now go to your Stripe account.",
   "integrations.stripeReturnPending": "You're back from Stripe, but setup isn't finished. Continue when you're ready; nothing is charged until it is.",

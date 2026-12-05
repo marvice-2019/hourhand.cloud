@@ -14,7 +14,7 @@ Pick a **Period**: last 30 days, this or last month, this or last quarter, this 
 On Free, Earnings shows the last 30 days. Solo and Duo show every period and add the downloads.
 
 ### Money
-- **Gross collected**: session payments, packages and memberships, with **Questions & products** shown on their own line.
+- **Gross collected**: session payments, packages and memberships, with **Questions, products & cohorts** shown on their own line.
 - **Refunds**, and **Net sales** (gross less refunds).
 - **Forfeited deposits**: deposits you kept from no-shows. They aren't invoiced.
 - **Net income**: net sales plus forfeited deposits.
@@ -23,8 +23,6 @@ On Free, Earnings shows the last 30 days. Solo and Duo show every period and add
 - Deposits not yet refunded or kept are shown as held until those sessions are done.
 
 Each currency is shown on its own and never added together, for example if you switched from Razorpay to Stripe.
-
-Cohort places aren't counted here yet. See them on the **Cohorts** page.
 
 ### Sessions
 **Delivered**, **Coming up**, **No-shows** and the **No-show rate**, and **Cancellations** by guests and by you. A guest's cancellation counts as late inside 24 hours of the start, or inside your cancellation cut-off if that's longer. Reschedules aren't cancellations.

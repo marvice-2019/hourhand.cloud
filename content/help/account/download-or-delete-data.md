@@ -5,7 +5,7 @@ order: 50
 keywords: delete account, close account, export, download, csv, data, privacy, gdpr, dpdp, remove
 related: account/settings, account/change-or-cancel-plan, bookings/find-and-export, clients/client-list-and-notes
 ---
-You can download the records you keep in Hourhand, and you can close your account from Settings. Closing stops your booking links straight away and deletes your data 30 days later.
+You can download the records you keep in Hourhand, and you can close your account from Settings. Closing stops your booking links straight away, stops your paid plan renewing, and deletes your data 30 days later.
 
 ## What you can download
 There isn't one download of your whole account. These are the downloads Hourhand has:
@@ -17,7 +17,7 @@ There isn't one download of your whole account. These are the downloads Hourhand
 For a client who asks for their own data, see [Client requests](/help/clients/client-requests).
 
 ## Delete your account
-Before you start, cancel renewal on the [Plan](/dashboard/plan) page if you're on a paid plan. Deleting your account doesn't cancel the subscription for you. See [Change or cancel your plan](/help/account/change-or-cancel-plan).
+If you're on a paid plan or pay for an add-on such as a custom domain, deleting your account cancels their renewal for you, so you aren't charged again. Nothing is refunded for the period you already paid for. See [Change or cancel your plan](/help/account/change-or-cancel-plan).
 
 1. Open [Settings](/dashboard/settings).
 2. Under **Delete your account**, type your email exactly as shown. If you signed up with your phone, type your phone number instead.
@@ -26,6 +26,7 @@ Before you start, cancel renewal on the [Plan](/dashboard/plan) page if you're o
 ## What happens when you delete
 - You're signed out on every device, and you can't sign back in to this account.
 - Your booking links stop working and your event types are switched off.
+- Your paid plan and any add-ons stop renewing. You aren't charged again, and nothing is refunded for the period you already paid for.
 - Upcoming bookings are cancelled and guests get the usual cancellation email. Guests who paid online are refunded from your payment account.
 - Bookings still waiting on a guest's payment, or waiting for your approval, are released.
 - Your data is kept for 30 days, then deleted for good. If a guest is still owed a refund, deletion waits until it's settled.
@@ -37,6 +38,9 @@ What you typed doesn't match the email shown. Copy it from the label above the b
 
 ### "Type your phone number as shown to confirm"
 Type the number shown above the box, like `98765 43210`.
+
+### "We couldn't cancel your plan's renewal, so your account is still open"
+Hourhand couldn't reach your payment provider to stop the plan or an add-on renewing, so it didn't close your account. Try again in a minute. If it keeps happening, cancel the plan on the [Plan](/dashboard/plan) page and any add-on on its own page first, then delete your account.
 
 ### I deleted my account by mistake
 Write to support@hourhand.cloud as soon as you can, from the email on the account. Your data is kept for 30 days after you delete.

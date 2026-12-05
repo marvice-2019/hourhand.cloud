@@ -1,7 +1,7 @@
 // Host dashboard words: settings. English is the source; see docs/i18n-host.md.
 export const settings = {
   "settings.title": "Settings",
-  "settings.intro": "Change your name, booking page address, time zone and time format.",
+  "settings.intro": "Choose your theme and languages, turn on phone alerts and booking helpers, sign out everywhere, or delete your account.",
   "settings.eventTypes": "Event types",
   "settings.appearance": "Appearance",
   "settings.appearanceIntro": "Dark mode is easier on the eyes at night. Device follows your phone or computer setting.",
@@ -34,6 +34,7 @@ export const settings = {
   "settings.errDeleteDemo": "The demo data can't be deleted.",
   "settings.errDeleteEmail": "Type your email exactly as shown to confirm.",
   "settings.errDeletePhone": "Type your phone number as shown to confirm.",
+  "settings.errDeletePlan": "We couldn't cancel your plan's renewal, so your account is still open. Try again, or cancel the plan from the Plan page first.",
   "settings.guardTitle": "Guests who don't turn up",
   "settings.guardIntro": "Ask a guest who has missed your sessions before to pay a refundable deposit to book a free time again. It goes back to them a day after the session, or when they cancel in time, and you keep it only if they miss again. It needs Solo or Duo and your payment account; without them, guests book as usual. Paid sessions and bookings you make yourself aren't affected.",
   "settings.guardIsOn": "On: after {n} missed sessions, a {amount} deposit.",

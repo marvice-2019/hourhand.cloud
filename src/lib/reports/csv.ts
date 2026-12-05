@@ -58,6 +58,7 @@ export function pnlCsv(r: BusinessReport, periodLabel: string): string {
     add("Income: memberships", c.currency, c.membershipsMinor);
     add("Income: questions", c.currency, c.questionsMinor);
     add("Income: digital products", c.currency, c.productsMinor);
+    add("Income: cohorts", c.currency, c.cohortsMinor);
     add("Income: forfeited deposits", c.currency, c.depositsKeptMinor);
     add("Less: refunds", c.currency, -c.refundsMinor);
     add("Net income", c.currency, c.netIncomeMinor);
