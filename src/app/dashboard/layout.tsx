@@ -2,6 +2,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { MobileMenu, NavLinks, SidebarAccount } from "@/components/DashboardNav";
 import { PwaInstall } from "@/components/PwaInstall";
+import { AlertsPrompt } from "@/components/AlertsPrompt";
+import { pushConfig } from "@/lib/push/push";
 import { SyncLight } from "@/components/SyncLight";
 import { focusRing } from "@/components/ui/focus";
 import { store } from "@/lib/data";
@@ -34,6 +36,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const db = authEnabled() ? getPool(process.env.DATABASE_URL as string) : null;
   const [invite, owner, practiceInvite] = db && !acting ? await Promise.all([pendingInvite(db, actor), seatOwner(db, actor.id), pendingPracticeInvite(db, actor)]) : [null, null, null];
   const review = db ? await reviewStatusOf(db, user.id) : "approved";
+  // Phone alerts belong to the signed-in person's own account; a seat member managing someone else's can't turn them on.
+  const push = !acting && authEnabled() ? pushConfig() : null;
   const brand = (
     <Link href="/dashboard/event-types" className={`inline-flex min-h-11 items-center rounded-sm font-display text-lg text-text ${focusRing}`}>
       Hourhand
@@ -75,6 +79,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             )}
           </div>
         </header>
+        {push && <AlertsPrompt publicKey={push.publicKey} />}
         <PwaInstall />
         {acting && (
           <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2 text-sm text-text lg:px-8">
