@@ -8,8 +8,9 @@ import { requireStaff } from "@/lib/admin/session";
 import { formatMoney } from "@/lib/billing/plans";
 import { getPool } from "@/lib/data/pg-store";
 import { formatDate } from "@/lib/format";
-import { defaultCommissionBps, hostBalances, MAX_COMMISSION_BPS, platformRazorpayStatus } from "@/lib/payments/platform";
-import { recordPayoutAction, removeGatewayAction, saveGatewayAction, setCommissionAction } from "./actions";
+import { saleCommissionWords } from "@/lib/payments/commission";
+import { hostBalances, platformRazorpayStatus } from "@/lib/payments/platform";
+import { recordPayoutAction, removeGatewayAction, saveGatewayAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -18,14 +19,12 @@ export const dynamic = "force-dynamic";
 
 const RESULTS: Record<string, [string, boolean]> = {
   gateway_saved: ["Saved. Razorpay accepted the key pair.", true],
-  gateway_removed: ["Hourhand's Razorpay keys are removed. Hosts set to split or Hourhand collects can't take payments until new keys are saved.", true],
-  commission_saved: ["Default commission saved. It applies to new payments.", true],
+  gateway_removed: ["Hourhand's Razorpay keys are removed. No paid product or course sale can start until new keys are saved.", true],
   payout_recorded: ["Payout recorded.", true],
   format: ["Check the details you entered and try again.", false],
   rejected: ["Razorpay didn't accept this key pair. Copy both again from Razorpay's dashboard, under Account & Settings, API keys.", false],
   unreachable: ["Couldn't reach Razorpay to check the keys. Try again in a minute.", false],
   busy: ["A guest's payment to Hourhand is still being confirmed or refunded. Try again once it has settled.", false],
-  bad_commission: [`Enter a commission from 0% to ${MAX_COMMISSION_BPS / 100}%.`, false],
   bad_amount: ["Enter an amount no larger than what Hourhand owes this host.", false],
   not_allowed: ["Only a super admin can change payments.", false],
 };
@@ -34,7 +33,7 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
   const staff = await requireStaff("manage_payments");
   const { result } = await searchParams;
   const db = getPool(process.env.DATABASE_URL as string);
-  const [gateway, commission, balances] = await Promise.all([platformRazorpayStatus(db), defaultCommissionBps(db), hostBalances(db)]);
+  const [gateway, balances] = await Promise.all([platformRazorpayStatus(db), hostBalances(db)]);
   await audit(db, staff, "payments.view", null, null);
   const message = result ? RESULTS[result] : undefined;
   const tz = "Asia/Kolkata";
@@ -42,8 +41,9 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
     <div className="max-w-3xl">
       <h1 className="font-display text-xl text-text">Payments</h1>
       <p className="mt-1 text-text-muted">
-        By default every host&apos;s guests pay the host&apos;s own Razorpay or Stripe. On a host&apos;s page you can instead have guests pay
-        Hourhand&apos;s Razorpay, either split at once with the host through Razorpay Route, or collected in full and paid out by you.
+        Hourhand plans are paid to Hourhand. Bookings, packages, questions and memberships go to each host&apos;s own Razorpay or Stripe, with no
+        commission. Paid products, recordings and cohort places go through Hourhand&apos;s Razorpay and Route: Hourhand keeps {saleCommissionWords()},
+        plus 18% GST on it, and the rest goes to the host&apos;s linked account at once. Add each host&apos;s linked account on their page.
       </p>
       {message && <p role={message[1] ? "status" : "alert"} className={`mt-4 text-sm ${message[1] ? "text-success" : "text-danger"}`}>{message[0]}</p>}
 
@@ -54,7 +54,7 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
             <p className="text-text">
               Connected: <span className="font-mono">{gateway.key}</span> · {gateway.mode === "test" ? "Test mode (no real money)" : "Live mode"} · updated {formatDate(gateway.updatedAt, tz)}
             </p>
-          ) : <p className="text-text-muted">Not connected. Hosts set to split or Hourhand collects can&apos;t take payments until it is.</p>}
+          ) : <p className="text-text-muted">Not connected. No paid product or course sale can start until it is.</p>}
           <form action={saveGatewayAction} className="mt-4 grid gap-3" autoComplete="off">
             <div><Label htmlFor="keyId">Key id</Label><Input id="keyId" name="keyId" placeholder="rzp_test_…" required spellCheck={false} /></div>
             <div><Label htmlFor="keySecret">Key secret</Label><Input id="keySecret" name="keySecret" type="password" required autoComplete="new-password" /></div>
@@ -65,23 +65,14 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
             <form action={removeGatewayAction} className="mt-3"><Button type="submit" size="sm" variant="secondary">Remove keys</Button></form>
           )}
           <p className="mt-4 text-sm text-text-muted">
-            Splitting needs Razorpay Route turned on for this account, and each host added there as a linked account. Taking guests&apos; money
-            in full and paying hosts later can need an RBI payment aggregator licence: check with your CA before using it with live keys.
+            Splitting needs Razorpay Route turned on for this account, and each host added there as a linked account. Ask your CA to confirm
+            the GST treatment of the commission before using live keys.
           </p>
         </Card>
 
         <Card>
-          <h2 className="mb-3 font-semibold text-text">Default commission</h2>
-          <form action={setCommissionAction} className="flex flex-wrap items-end gap-2">
-            <div><Label htmlFor="commission">Hourhand&apos;s share of each payment (%)</Label><Input id="commission" name="commission" inputMode="decimal" defaultValue={String(commission / 100)} className="w-32" /></div>
-            <Button type="submit" size="sm">Save</Button>
-          </form>
-          <p className="mt-3 text-sm text-text-muted">Applies to hosts set to split or Hourhand collects, and to Stripe hosts set to split, unless their page sets their own. New payments only.</p>
-        </Card>
-
-        <Card>
           <h2 className="mb-3 font-semibold text-text">Owed to hosts</h2>
-          {balances.length === 0 ? <p className="text-text-muted">Nothing yet. Only payments Hourhand collected in full show here.</p> : (
+          {balances.length === 0 ? <p className="text-text-muted">Nothing. Only payments Hourhand collected in full before 5 Dec 2026 show here.</p> : (
             <ul className="grid gap-4">
               {balances.map((b) => (
                 <li key={`${b.hostId}-${b.currency}`} className="border-t border-border pt-3 first:border-t-0 first:pt-0">

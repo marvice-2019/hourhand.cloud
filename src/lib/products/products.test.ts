@@ -215,9 +215,20 @@ describe.skipIf(!BASE)("digital products (Postgres)", () => {
 
   it("refuses a paid product on the free plan and an unknown product", async () => {
     const fake = fakeRazorpay();
-    const deps = { pool, authFor: async () => auth, ordersFor: () => fake.orders, planFor: async () => "free" as const };
+    // 5 Dec 2026: a paid product sale is split through Route; with no split account it can't be sold at all.
+    const split = { ...auth, collection: { mode: "split" as const, commissionBps: 0, routeAccount: "acc_Host1234", sale: true as const } };
+    const deps = { pool, authFor: async () => auth, saleCollectFor: async () => split, ordersFor: () => fake.orders, planFor: async () => "free" as const };
     expect(await handleStartOrder(pool, deps, "priya", "templates", buy(), new Date())).toMatchObject({ status: 409 });
-    expect(await handleStartOrder(pool, { ...deps, planFor: async () => "solo" as const }, "priya", "templates", buy(), new Date())).toMatchObject({ status: 200, body: { status: "pending" } });
+    const noSplit = { ...deps, saleCollectFor: async () => null, planFor: async () => "solo" as const };
+    expect(await handleStartOrder(pool, noSplit, "priya", "templates", buy(), new Date())).toMatchObject({ status: 409, body: { error: "payments_unavailable" } });
+    const ownOnly = { pool, authFor: async () => auth, collectFor: async () => auth, ordersFor: () => fake.orders, planFor: async () => "solo" as const };
+    expect(await handleStartOrder(pool, ownOnly, "priya", "templates", buy(), new Date())).toMatchObject({ status: 409 });
+    const r = await handleStartOrder(pool, { ...deps, planFor: async () => "solo" as const }, "priya", "templates", buy(), new Date());
+    expect(r).toMatchObject({ status: 200, body: { status: "pending" } });
+    // ₹199: 10% commission ₹19.90 + 18% GST ₹3.58 to Hourhand; ₹175.52 straight to the host's linked account.
+    expect(fake.state.orders.at(-1)!.transfers).toEqual([{ account: "acc_Host1234", amount: 17_552, currency: "INR", on_hold: false }]);
+    const { rows: [o] } = await pool.query("select collected_via, commission_minor, commission_gst_minor, transfer_account from product_orders where token = $1", [(r.body as { token: string }).token]);
+    expect(o).toEqual({ collected_via: "platform", commission_minor: 1_990, commission_gst_minor: 358, transfer_account: "acc_Host1234" });
     expect(await handleStartOrder(pool, deps, "priya", "nope", buy(), new Date())).toMatchObject({ status: 404 });
     expect(await handleStartOrder(pool, deps, "arun", "templates", buy(), new Date())).toMatchObject({ status: 404 });
   });
@@ -235,6 +246,19 @@ describe.skipIf(!BASE)("digital products (Postgres)", () => {
     // Two paid orders of ₹199 (one later refunded); free orders aren't income.
     expect(r.currencies[0]).toMatchObject({ currency: "INR", productsMinor: 39_800, questionsMinor: 0, refundsMinor: 19_900 });
     expect(r.byEventType.find((l) => l.eventName === "Templates")).toMatchObject({ otherMinor: 19_900 });
+  });
+  it("reports Hourhand's commission and GST on a split sale, and gives them back when it's refunded", async () => {
+    const { rows: [o] } = await pool.query("select id from product_orders where transfer_account = 'acc_Host1234' limit 1");
+    const now = new Date();
+    const period = { kind: "custom" as const, from: new Date(now.getTime() - 86_400_000), to: new Date(now.getTime() + 3 * 86_400_000), first: "", last: "", timezone: "Asia/Kolkata", clamped: false };
+    try {
+      await pool.query("update product_orders set status = 'paid', paid_at = now() where id = $1", [o.id]);
+      expect((await businessReport(pool, priya.id, period, now))!.currencies[0]).toMatchObject({ commissionMinor: 1_990, commissionGstMinor: 358 });
+      await pool.query("update product_orders set status = 'refunded', refunded_at = now() where id = $1", [o.id]);
+      expect((await businessReport(pool, priya.id, period, now))!.currencies[0]).toMatchObject({ commissionMinor: 0, commissionGstMinor: 0 });
+    } finally {
+      await pool.query("update product_orders set status = 'pending', paid_at = null, refunded_at = null where id = $1", [o.id]);
+    }
   });
 
   it("lists a host's question offer and live products on their profile, and nothing they haven't switched on", async () => {

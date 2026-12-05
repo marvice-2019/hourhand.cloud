@@ -64,4 +64,8 @@ export const products: Record<keyof typeof en, string> = {
   "products.rHostFull": "आपकी फ़ाइलें 50 MB से ज़्यादा हो जाएंगी। पहले कोई फ़ाइल हटाएं या बदलें।",
   "products.rNoFile": "अपलोड करने के लिए फ़ाइल चुनें।",
   "products.rDemo": "डेमो में सेव करना बंद है।",
+  "products.commissionMarginal": "Hourhand हर बिक्री के पहले {slab} पर {below} और उससे ऊपर की रक़म पर {above} कमीशन रखता है, साथ में उस कमीशन पर {gst} GST। बाक़ी रक़म तुरंत आपके जुड़े Razorpay खाते में जाती है।",
+  "products.commissionFlat": "Hourhand {slab} तक की बिक्री पर {below} और {slab} से ऊपर की बिक्री पर {above} कमीशन रखता है, साथ में उस कमीशन पर {gst} GST। बाक़ी रक़म तुरंत आपके जुड़े Razorpay खाते में जाती है।",
+  "products.split": "{price} पर: कमीशन {commission} + GST {gst}। आपको {net} मिलेंगे।",
+  "products.noRoute": "क़ीमत पर बेचने के लिए Hourhand को स्प्लिट पेमेंट के लिए आपका Razorpay खाता जोड़ना होगा। Hourhand सपोर्ट से संपर्क करें। मुफ़्त चीज़ें अभी चलती हैं।",
 };

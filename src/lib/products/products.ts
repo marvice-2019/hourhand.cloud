@@ -326,8 +326,8 @@ export async function startOrder(
       throw new OrderStartError(`Payment could not start: ${(error as Error).message}`, error instanceof BillingApiError && error.retryable);
     }
     await client.query(
-      "update product_orders set provider_order_id = $2, collected_via = $3, commission_minor = $4, transfer_account = $5, updated_at = now() where id = $1",
-      [row.id, order.id, terms.collectedVia, terms.commissionMinor, terms.transferAccount]);
+      "update product_orders set provider_order_id = $2, collected_via = $3, commission_minor = $4, transfer_account = $5, commission_gst_minor = $6, updated_at = now() where id = $1",
+      [row.id, order.id, terms.collectedVia, terms.commissionMinor, terms.transferAccount, terms.commissionGstMinor ?? 0]);
     return order.id;
   });
   return { token: row.token, status: "pending", payment: checkout(orderId) };

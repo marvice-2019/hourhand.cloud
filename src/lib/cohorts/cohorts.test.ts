@@ -275,9 +275,13 @@ describe.skipIf(!BASE)("cohorts (Postgres)", () => {
 
   it("refuses a paid cohort on the free plan, an unknown cohort and a full one", async () => {
     const fake = fakeRazorpay();
-    const deps = { pool, authFor: async () => auth, ordersFor: () => fake.orders, planFor: async () => "free" as const };
+    const split = { ...auth, collection: { mode: "split" as const, commissionBps: 0, routeAccount: "acc_Host1234", sale: true as const } };
+    const deps = { pool, authFor: async () => auth, saleCollectFor: async () => split, ordersFor: () => fake.orders, planFor: async () => "free" as const };
     const now = new Date();
     expect(await handleStartEnrolment(pool, deps, "priya", "unpaid", join(), now)).toMatchObject({ status: 409, body: { error: "payments_unavailable" } });
+    // A paid place can't be sold without the Route split (5 Dec 2026), never commission-free on the host's own account.
+    expect(await handleStartEnrolment(pool, { ...deps, saleCollectFor: async () => null, planFor: async () => "solo" as const }, "priya", "unpaid", join({ email: "z@example.in" }), now))
+      .toMatchObject({ status: 409, body: { error: "payments_unavailable" } });
     expect(await handleStartEnrolment(pool, { ...deps, planFor: async () => "solo" as const }, "priya", "unpaid", join(), now)).toMatchObject({ status: 200, body: { status: "pending" } });
     expect(await handleStartEnrolment(pool, deps, "priya", "nope", join(), now)).toMatchObject({ status: 404 });
     expect(await handleStartEnrolment(pool, deps, "arun", "unpaid", join(), now)).toMatchObject({ status: 404 });

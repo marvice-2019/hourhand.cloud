@@ -155,3 +155,26 @@ describe("CSV exports", () => {
     expect(csv).not.toMatch(/output tax.*USD/); // GST output tax is a rupee figure only
   });
 });
+
+describe("Hourhand's commission on product and course sales (5 Dec 2026)", () => {
+  // Two ₹8,000 product sales split through Route (₹695 + ₹125.10 GST each); the second is refunded, giving it back.
+  const money_: MoneyEntry[] = [
+    entry({ type: "sale", source: "product", amountMinor: 800_000, feeMinor: 0 }),
+    entry({ type: "commission", source: "product", amountMinor: 82_010, feeTaxMinor: 12_510 }),
+    entry({ type: "sale", source: "product", amountMinor: 800_000, feeMinor: 0, clientKey: "ravi@example.in" }),
+    entry({ type: "commission", source: "product", amountMinor: 82_010, feeTaxMinor: 12_510, clientKey: "ravi@example.in" }),
+    entry({ type: "refund", source: "product", amountMinor: 800_000, clientKey: "ravi@example.in", at: at("2026-10-12T06:00:00Z") }),
+    entry({ type: "commission_reversed", source: "product", amountMinor: 82_010, feeTaxMinor: 12_510, clientKey: "ravi@example.in", at: at("2026-10-12T06:00:00Z") }),
+  ];
+  const r = summarize({ period, now, money: money_, sessions: [], documents: [], trendFrom: period.from });
+  const inr = r.currencies[0];
+
+  it("shows the commission and its GST apart, net of refunds, and what reached the host", () => {
+    expect(inr).toMatchObject({ productsMinor: 1_600_000, refundsMinor: 800_000, netIncomeMinor: 800_000, commissionMinor: 69_500, commissionGstMinor: 12_510, afterCommissionMinor: 717_990 });
+  });
+  it("estimates no gateway fee on split sales and keeps commission out of client and line totals", () => {
+    expect(inr.feeEstimateMinor).toBeNull();
+    expect(r.byEventType.find((l) => l.eventTypeId === "et1")).toMatchObject({ otherMinor: 800_000 });
+    expect(r.topClients.find((c) => c.clientKey === "asha@example.in")).toMatchObject({ netMinor: 800_000 });
+  });
+});

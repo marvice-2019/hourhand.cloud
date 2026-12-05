@@ -13,6 +13,7 @@ import { formatDate } from "@/lib/format";
 import { Input, Label } from "@/components/ui/Input";
 import { formatMoney } from "@/lib/billing/plans";
 import { defaultCommissionBps, hostBalances, hostPaymentSettings, hostPayouts, platformRazorpayStatus, type PaymentMode } from "@/lib/payments/platform";
+import { saleCommissionWords } from "@/lib/payments/commission";
 import { setHostPaymentsAction } from "../../payments/actions";
 
 export const dynamic = "force-dynamic";
@@ -32,11 +33,9 @@ const RESULTS: Record<string, [string, boolean]> = {
   review_closed: ["That account is closed.", false],
   review_self: ["You can't review your own account.", false],
   review_not_allowed: ["Only a super admin can approve, decline or suspend hosts.", false],
-  payments_saved: ["Saved. New payments from this host's guests follow it; payments already started keep their account.", true],
+  payments_saved: ["Saved. New product and course sales split to this account; sales already started keep theirs.", true],
   no_route_account: ["Splitting needs the host's Razorpay Route linked account id (acc_…).", false],
-  bad_commission: ["Enter a commission from 0% to 50%, or leave it empty for the default.", false],
   format: ["A Razorpay Route account id starts with acc_.", false],
-  bad_mode: ["Pick how this host's guests pay.", false],
 };
 
 const MODE_LABELS: Record<PaymentMode, string> = {
@@ -116,28 +115,22 @@ export default async function AdminHostPage({ params, searchParams }: { params: 
       </div>
       {managesPayments && pay && (
         <Card className="mt-4">
-          <h2 className="mb-3 font-semibold text-text">How this host&apos;s guests pay</h2>
+          <h2 className="mb-3 font-semibold text-text">Product and course sales</h2>
+          <p className="mb-3 text-sm text-text-muted">
+            Bookings, packages, questions and memberships go to the host&apos;s own Razorpay or Stripe with no commission. Paid products, recordings and cohort places go through Hourhand&apos;s Razorpay and Route: Hourhand keeps {saleCommissionWords()}, plus 18% GST on it, and the rest goes to this linked account at once. Without it the host can only sell free items.
+            {!gateway && " Hourhand's Razorpay isn't connected, so no paid sales can start until it is (Payments page)."}
+          </p>
           <form action={setHostPaymentsAction} className="grid gap-3">
             <input type="hidden" name="hostId" value={h.id} />
-            <fieldset className="grid gap-2">
-              <legend className="text-sm font-semibold text-text">Payments go to</legend>
-              {(Object.keys(MODE_LABELS) as PaymentMode[]).map((m) => (
-                <label key={m} className="flex items-center gap-2 text-text">
-                  <input type="radio" name="mode" value={m} defaultChecked={pay.mode === m} className={focusRing} /> {MODE_LABELS[m]}
-                </label>
-              ))}
-            </fieldset>
-            <div><Label htmlFor="commission">Hourhand&apos;s commission (%)</Label>
-              <Input id="commission" name="commission" inputMode="decimal" defaultValue={pay.commissionBps === null ? "" : String(pay.commissionBps / 100)} placeholder={`Default: ${defaultBps / 100}`} className="w-32" /></div>
-            <div><Label htmlFor="routeAccount">Razorpay Route linked account id (for split)</Label>
+            <div><Label htmlFor="routeAccount">Razorpay Route linked account id</Label>
               <Input id="routeAccount" name="routeAccount" defaultValue={pay.routeAccount ?? ""} placeholder="acc_…" spellCheck={false} /></div>
             <div><Button type="submit" size="sm">Save</Button></div>
           </form>
-          <p className="mt-3 text-sm text-text-muted">
-            Applies to new Razorpay payments for bookings and packages. A Stripe host set to split pays the commission as Stripe&apos;s application fee; memberships always go to the host.
-            {pay.mode !== "own" && !gateway && " Hourhand's Razorpay isn't connected, so this host's guests can't pay until it is (Payments page)."}
-            {pay.mode === "platform" && " Collecting in full can need an RBI payment aggregator licence: check with your CA before using live keys."}
-          </p>
+          {pay.mode !== "own" && (
+            <p className="mt-3 text-sm text-text-muted">
+              Before 5 Dec 2026 this host was set to &ldquo;{MODE_LABELS[pay.mode]}&rdquo;. New booking payments now go to their own account; payments already taken that way keep their records{pay.commissionBps !== null ? ` (commission was ${pay.commissionBps / 100}%)` : ` (default commission was ${defaultBps / 100}%)`}.
+            </p>
+          )}
           {balance && (
             <p className="mt-3 text-text">Hourhand owes this host <strong>{formatMoney(balance.owedMinor, balance.currency)}</strong> (paid out so far {formatMoney(balance.paidOutMinor, balance.currency)}). Record payouts on the <Link href="/admin/payments" className={`text-accent underline ${focusRing}`}>Payments page</Link>.</p>
           )}

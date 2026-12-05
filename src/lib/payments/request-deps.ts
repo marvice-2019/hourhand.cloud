@@ -4,7 +4,7 @@ import { tokenKey } from "../crypto/seal";
 import type { PaymentDeps } from "../booking";
 import { getPool } from "../data/pg-store";
 import { loadHostRazorpay } from "./host-razorpay";
-import { collectingAuth, loadPlatformRazorpay } from "./platform";
+import { loadPlatformRazorpay, saleCollectingAuth } from "./platform";
 import { paymentAccountFor } from "../clinic/payments";
 import { razorpayOrders } from "./razorpay-orders";
 import { stripeCheckoutFromEnv, stripeDepsFor } from "./stripe-checkout";
@@ -24,8 +24,11 @@ export function requestPaymentDeps(): PaymentDeps | null {
     pool,
     // New payments go to the account collecting for the host now: a Clinic practice's owner, or the host's own.
     authFor: async (hostId) => loadHostRazorpay(pool, key, await paymentAccountFor(pool, hostId)),
-    // B18: a host whose guests pay Hourhand gets Hourhand's account here; everyone else their own, as above.
-    collectFor: (hostId) => collectingAuth(pool, key, hostId, async () => loadHostRazorpay(pool, key, await paymentAccountFor(pool, hostId))),
+    // 5 Dec 2026: bookings, packages and questions always go to the host's own account, with no commission, whatever
+    // the host's old payment mode says (payments already taken through Hourhand keep their records).
+    collectFor: async (hostId) => loadHostRazorpay(pool, key, await paymentAccountFor(pool, hostId)),
+    // Product and course sales: Hourhand's Razorpay with the host's share sent by Route.
+    saleCollectFor: (hostId) => saleCollectingAuth(pool, key, hostId),
     platformAuth: () => loadPlatformRazorpay(pool, key),
     ordersFor: (auth) => razorpayOrders(auth),
     planFor: (hostId) => hostPlan(pool, hostId),

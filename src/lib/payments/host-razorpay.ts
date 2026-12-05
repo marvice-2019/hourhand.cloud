@@ -20,7 +20,13 @@ export interface HostRazorpayAuth {
 }
 
 /** Hourhand collecting a host's payments: 'split' sends the host's share to their Route account, 'platform' keeps it all. */
-export interface PlatformCollection { mode: "split" | "platform"; commissionBps: number; routeAccount: string | null }
+export interface PlatformCollection {
+  mode: "split" | "platform";
+  commissionBps: number;
+  routeAccount: string | null;
+  /** A product or course sale: the commission follows SALE_COMMISSION (with GST on top) instead of commissionBps. */
+  sale?: true;
+}
 
 export type RazorpayMode = "test" | "live";
 

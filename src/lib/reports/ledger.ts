@@ -13,9 +13,11 @@ export const isHostId = (id: string) => UUID.test(id);
  * the host keeps from a no-show, or from a guest who cancelled inside the no-refund window (counted on the session's date,
  * like the monthly email). deposit_held: a deposit paid and not
  * yet refunded or kept; not income. fee: the gateway's fee on money captured (counted when paid, whatever happened to the
- * money later, as a refund doesn't give it back).
+ * money later, as a refund doesn't give it back). commission: Hourhand's commission plus GST on a product or course
+ * sale split through Route (counted when paid; feeTaxMinor is the GST part). commission_reversed: the same, given back
+ * when the sale is refunded (counted when refunded).
  */
-export type MoneyType = "sale" | "refund" | "deposit_kept" | "deposit_held" | "fee";
+export type MoneyType = "sale" | "refund" | "deposit_kept" | "deposit_held" | "fee" | "commission" | "commission_reversed";
 export type MoneySource = "booking" | "package" | "deposit" | "membership" | "question" | "product" | "cohort";
 
 export interface MoneyEntry {
@@ -101,7 +103,8 @@ export const MONEY_SOURCES: MoneySourceQuery[] = [
     // A paid digital product order (B20); each product is its own line.
     type: "sale", source: "product",
     sql: `select o.currency, o.price_minor::bigint as amount_minor, o.paid_at as at, lower(o.buyer_email::text) as client_key, o.buyer_name as client_name,
-            'product:' || d.id::text as event_type_id, d.title as event_name, null::bigint as fee_minor, null::bigint as fee_tax_minor
+            'product:' || d.id::text as event_type_id, d.title as event_name,
+            case when o.transfer_account is not null then 0 end::bigint as fee_minor, null::bigint as fee_tax_minor
           from product_orders o join digital_products d on d.id = o.product_id
           where o.host_id = $1 and o.price_minor > 0 and o.status in ('paid', 'refund_pending', 'refunded') and o.paid_at >= $2 and o.paid_at < $3`,
   },
@@ -118,7 +121,8 @@ export const MONEY_SOURCES: MoneySourceQuery[] = [
     // place (no paid_at), so it's neither a sale nor a refund.
     type: "sale", source: "cohort",
     sql: `select n.currency, n.price_minor::bigint as amount_minor, n.paid_at as at, lower(n.guest_email::text) as client_key, n.guest_name as client_name,
-            'cohort:' || c.id::text as event_type_id, c.title as event_name, null::bigint as fee_minor, null::bigint as fee_tax_minor
+            'cohort:' || c.id::text as event_type_id, c.title as event_name,
+            case when n.transfer_account is not null then 0 end::bigint as fee_minor, null::bigint as fee_tax_minor
           from cohort_enrolments n join cohorts c on c.id = n.cohort_id
           where n.host_id = $1 and n.price_minor > 0 and n.paid_at is not null and n.status in ('paid', 'refund_pending', 'refunded')
             and n.paid_at >= $2 and n.paid_at < $3`,
@@ -131,6 +135,24 @@ export const MONEY_SOURCES: MoneySourceQuery[] = [
           from cohort_enrolments n join cohorts c on c.id = n.cohort_id
           where n.host_id = $1 and n.price_minor > 0 and n.paid_at is not null and n.status = 'refunded' and n.refunded_at >= $2 and n.refunded_at < $3`,
   },
+  // Product and course sales split through Route (5 Dec 2026): Hourhand's commission plus GST, taken from the host's
+  // share when paid and given back in full when the sale is refunded (refunds of these sales are whole).
+  ...(["product", "cohort"] as const).flatMap((source): MoneySourceQuery[] => {
+    const from = source === "product"
+      ? "product_orders x join digital_products d on d.id = x.product_id"
+      : "cohort_enrolments x join cohorts d on d.id = x.cohort_id";
+    const who = source === "product" ? "x.buyer_email::text, x.buyer_name" : "x.guest_email::text, x.guest_name";
+    const [email, name] = who.split(", ");
+    const cols = `x.currency, (x.commission_minor + x.commission_gst_minor)::bigint as amount_minor, lower(${email}) as client_key, ${name} as client_name,
+            '${source}:' || d.id::text as event_type_id, d.title as event_name, null::bigint as fee_minor, x.commission_gst_minor::bigint as fee_tax_minor`;
+    const base = `x.host_id = $1 and x.transfer_account is not null and x.commission_minor > 0 and x.paid_at is not null`;
+    return [
+      { type: "commission", source, sql: `select ${cols}, x.paid_at as at from ${from}
+          where ${base} and x.status in ('paid', 'refund_pending', 'refunded') and x.paid_at >= $2 and x.paid_at < $3` },
+      { type: "commission_reversed", source, sql: `select ${cols}, x.refunded_at as at from ${from}
+          where ${base} and x.status = 'refunded' and x.refunded_at >= $2 and x.refunded_at < $3` },
+    ];
+  }),
   {
     type: "deposit_kept", source: "deposit",
     sql: `select p.currency, p.amount_minor::bigint as amount_minor, b.start_at as at, ${COLS}

@@ -21,7 +21,7 @@ export default function TermsPage() {
       </Link>
       <main>
         <h1 className="mt-6 font-display text-xl text-text">Terms of service</h1>
-        <p className="mt-2 text-sm text-text-muted">Last updated 15 November 2026</p>
+        <p className="mt-2 text-sm text-text-muted">Last updated 5 December 2026</p>
 
         <p className={p}>These terms are the agreement between you and us when you use Hourhand. By creating an account or booking through Hourhand, you agree to them.</p>
 
@@ -48,9 +48,19 @@ export default function TermsPage() {
           <li>If a renewal payment fails and is not fixed, your account moves to the Free plan.</li>
         </ul>
 
+        {/* Working draft, review with a lawyer: who is the seller on a Route split sale, the GST on the commission, and the refund rules below. */}
         <h2 className={h2}>Payments from your guests</h2>
+        <p className={p}>On a paid plan you can charge guests for bookings and for the things you sell.</p>
+        <ul className={ul}>
+          <li>
+            <strong>Bookings, packages (including bundles), paid questions and memberships.</strong> Guests pay straight into your own Razorpay account (in India) or your own Stripe account (elsewhere). Hourhand is not a party to these payments: we do not hold the money and take no commission. When you cancel a paid booking, or a refund is due, Hourhand asks Razorpay or Stripe to refund the guest from your account.
+          </li>
+          <li>
+            <strong>Digital products, recordings and cohort places.</strong> Guests pay into Hourhand&apos;s Razorpay account, and Razorpay sends your share to your own linked Razorpay account straight away (Razorpay Route). Hourhand keeps a commission of 10% of the first ₹5,000 of each sale and 6.5% of any amount above ₹5,000, plus GST on that commission at 18%. The rest is your share. Razorpay&apos;s fee on these sales is charged to Hourhand. To sell at a price, you need a Razorpay account that Hourhand has linked for split payments. When one of these sales is refunded, the guest gets the full price back from Hourhand&apos;s account, Razorpay takes your share back from your linked account, and Hourhand gives back its commission and the GST.
+          </li>
+        </ul>
         <p className={p}>
-          On a paid plan you can charge guests when they book. Those payments go straight from the guest to your own Razorpay account (in India) or your own Stripe account (elsewhere). Hourhand is not a party to them: we do not hold the money, and we are not the seller. You are responsible for refunds, taxes, invoices and your own terms with your guests, and for following Razorpay&apos;s or Stripe&apos;s terms. When you cancel a paid booking, Hourhand asks Razorpay or Stripe to refund the guest from your account.
+          You are the seller of your sessions and products to your guests. You are responsible for your own terms with your guests, for your taxes and invoices, and for following Razorpay&apos;s or Stripe&apos;s terms for your own account.
         </p>
 
         {/* Working draft, review with a lawyer: this section is meant to serve as the fiduciary-processor contract (DPDP Act 2023, s.8(2)). */}
@@ -70,7 +80,8 @@ export default function TermsPage() {
 
         <h2 className={h2}>WhatsApp messages</h2>
         <p className={p}>
-          WhatsApp campaigns and the send-from-your-phone links go out from your own WhatsApp number, under WhatsApp&apos;s
+          WhatsApp campaigns, and booking messages when you connect your own number, go out from your own WhatsApp
+          Business number; the send-from-your-phone links open your own WhatsApp. They are sent under WhatsApp&apos;s
           and Meta&apos;s rules, and only to people who agreed to hear from you. WhatsApp can limit, block or ban a number,
           for example when people report or block your messages. Hourhand doesn&apos;t control that and isn&apos;t responsible
           if your number is limited, blocked or banned, or for any loss that follows, and it can&apos;t get a number unblocked.

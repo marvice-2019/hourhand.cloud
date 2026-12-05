@@ -79,4 +79,10 @@ export const earnings = {
   "earnings.pnl": "Profit and loss (CSV)",
   "earnings.downloadsPaid": "The GST register and P&L downloads are on {plans}.",
   "earnings.soloAndDuo": "Solo and Duo",
+  "earnings.commission": "Hourhand commission",
+  "earnings.commissionHint": "On product and course sales, less refunds",
+  "earnings.commissionGst": "GST on commission",
+  "earnings.commissionGstHint": "Charged on Hourhand's commission",
+  "earnings.afterCommission": "After Hourhand's commission",
+  "earnings.afterCommissionHint": "Net income − commission − GST",
 } as const;

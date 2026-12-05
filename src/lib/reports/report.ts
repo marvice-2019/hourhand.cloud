@@ -46,6 +46,12 @@ export interface CurrencyTotals {
   feeTaxReportedMinor: number | null;
   /** Razorpay's standard fee on INR income whose real fee isn't known yet, or null when every fee is known. */
   feeEstimateMinor: number | null;
+  /** Hourhand's commission on product and course sales split through Route, less commission given back on refunds. */
+  commissionMinor: number;
+  /** The GST on that commission, charged with it. */
+  commissionGstMinor: number;
+  /** net income − commission − GST on it: what reached the host. */
+  afterCommissionMinor: number;
 }
 
 export interface GstSummary {
@@ -112,12 +118,17 @@ function totalsFor(currency: string, entries: MoneyEntry[]): CurrencyTotals {
   // Only income whose real fee isn't in yet is estimated, so a fee is never counted twice.
   const unknown = entries.filter((e) => (e.type === "sale" || e.type === "deposit_kept") && e.feeMinor === null);
   const unknownMinor = unknown.reduce((s, e) => s + e.amountMinor, 0);
+  const signed = (f: (e: MoneyEntry) => number) =>
+    entries.reduce((s, e) => s + (e.type === "commission" ? f(e) : e.type === "commission_reversed" ? -f(e) : 0), 0);
+  const commissionGstMinor = signed((e) => e.feeTaxMinor ?? 0);
+  const commissionMinor = signed((e) => e.amountMinor) - commissionGstMinor;
   return {
     currency, bookingsMinor, packagesMinor, membershipsMinor, questionsMinor, productsMinor, cohortsMinor, grossMinor, refundsMinor, netSalesMinor, depositsKeptMinor,
     netIncomeMinor: netSalesMinor + depositsKeptMinor, depositsHeldMinor: sum((e) => e.type === "deposit_held"),
     feesReportedMinor: fees.length ? fees.reduce((s, e) => s + e.amountMinor, 0) : null,
     feeTaxReportedMinor: fees.length ? fees.reduce((s, e) => s + (e.feeTaxMinor ?? 0), 0) : null,
     feeEstimateMinor: currency === "INR" && unknown.length ? Math.round((unknownMinor * RAZORPAY_FEE_BP * 1.18) / 10_000) : null,
+    commissionMinor, commissionGstMinor, afterCommissionMinor: netSalesMinor + depositsKeptMinor - commissionMinor - commissionGstMinor,
   };
 }
 
@@ -188,7 +199,7 @@ export function summarize({ period, now, money, sessions, documents, trendFrom }
   const clients = new Map<string, ClientLine>();
   const lines = new Map<string, EventTypeLine>();
   for (const e of [...inPeriod].sort((a, b) => a.at.getTime() - b.at.getTime())) {
-    if (e.type === "deposit_held" || e.type === "fee") continue;
+    if (e.type === "deposit_held" || e.type === "fee" || e.type === "commission" || e.type === "commission_reversed") continue;
     const sign = e.type === "refund" ? -1 : 1;
     if (e.clientKey) {
       const ck = `${e.currency}|${e.clientKey}`;

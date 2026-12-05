@@ -359,6 +359,8 @@ export interface PaymentDeps {
   planFor(hostId: string): Promise<Plan>;
   /** The account that takes a host's new payments, which may be Hourhand's (B18). Falls back to authFor. */
   collectFor?(hostId: string): Promise<HostRazorpayAuth | null>;
+  /** Product and course sales (5 Dec 2026): Hourhand's Razorpay with a Route split to the host, or null when not set up. */
+  saleCollectFor?(hostId: string): Promise<HostRazorpayAuth | null>;
   /** Hourhand's own Razorpay, for confirming a payment it collected for a host (B18). */
   platformAuth?(): Promise<HostRazorpayAuth | null>;
   /** Hosts on Stripe Connect, and this site's public address for Checkout's return URLs. Absent where Stripe isn't set up. */

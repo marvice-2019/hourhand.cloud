@@ -12,6 +12,7 @@ A bundle is a session package that also includes some of your digital products, 
 - When the package is paid, the buyer gets each product with its own download page, shown on their package page.
 - Products given with a package don't count towards a product's public sales count.
 - The package's price is all the buyer pays. Products in it aren't charged or invoiced on their own.
+- A bundle is paid like any package: straight into your own Razorpay or Stripe account, with no Hourhand commission.
 - The package's list and sale page show what it includes.
 
 ## Set it up

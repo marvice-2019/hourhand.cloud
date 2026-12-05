@@ -11,6 +11,8 @@ import type { HostKey } from "@/lib/i18n/host";
 import { getHostI18n } from "@/lib/i18n/host/server";
 import { listOrders, listProducts, MAX_DOWNLOADS, MAX_PRODUCTS, type Order, type OrderStatus, type Product } from "@/lib/products/products";
 import { MIN_SALES_SHOWN } from "@/lib/products/social-proof";
+import { commissionRuleText, commissionSplitText } from "@/lib/payments/commission-copy";
+import { hostPaymentSettings } from "@/lib/payments/platform";
 import { refundAction, saveProductAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +44,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   // B29: event types a product can be the recording of.
   const events = (await store.listEventTypes(user.id)).filter((e) => e.kind !== "one_off");
   const message = result ? RESULTS[result] : undefined;
+  // Paid products are split through Route (5 Dec 2026), so they need the host's linked Razorpay account.
+  const canSellPaid = pool ? Boolean((await hostPaymentSettings(pool, user.id))?.routeAccount) : false;
 
   const form = (p: Product | null) => {
     const k = p?.id ?? "new";
@@ -55,7 +59,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <div><Label htmlFor={`description-${k}`}>{t("products.descriptionLabel")}</Label>
           <textarea id={`description-${k}`} name="description" maxLength={2000} rows={3} defaultValue={p?.description ?? ""} className={field} /></div>
         <div><Label htmlFor={`price-${k}`}>{t("products.price")}</Label>
-          <Input id={`price-${k}`} name="price" inputMode="decimal" defaultValue={String((p?.priceMinor ?? 0) / 100)} className="w-40" /></div>
+          <Input id={`price-${k}`} name="price" inputMode="decimal" defaultValue={String((p?.priceMinor ?? 0) / 100)} className="w-40" aria-describedby={`price-help-${k}`} />
+          <p id={`price-help-${k}`} className="mt-1 text-sm text-text-muted">
+            {commissionRuleText(t, money)}{p && p.priceMinor > 0 ? ` ${commissionSplitText(t, money, p.priceMinor)}` : ""}{canSellPaid ? "" : ` ${t("products.noRoute")}`}
+          </p></div>
         <div><Label htmlFor={`compare-${k}`}>{t("products.compareAt")}</Label>
           <Input id={`compare-${k}`} name="compareAt" inputMode="decimal" defaultValue={p?.compareAtMinor ? String(p.compareAtMinor / 100) : ""} className="w-40" aria-describedby={`compare-help-${k}`} />
           <p id={`compare-help-${k}`} className="mt-1 text-sm text-text-muted">{t("products.compareAtHelp")}</p></div>

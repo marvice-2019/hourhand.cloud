@@ -14,7 +14,7 @@ import { handleConfirmPayment } from "./confirm-handler";
 import { keyPairAuth, type HostRazorpayAuth } from "./host-razorpay";
 import {
   collectingAuth, collectionTerms, defaultCommissionBps, hostBalances, hostPaymentSettings, loadPlatformRazorpay, parsePercent, platformRazorpayStatus,
-  recordPayout, removePlatformRazorpay, savePlatformRazorpay, setDefaultCommissionBps, setHostPaymentSettings, stripeApplicationFee,
+  recordPayout, removePlatformRazorpay, savePlatformRazorpay, setDefaultCommissionBps, saleCollectingAuth, setHostPaymentSettings, setHostRouteAccount, stripeApplicationFee,
 } from "./platform";
 import { razorpayOrders } from "./razorpay-orders";
 
@@ -205,10 +205,33 @@ describe.skipIf(!BASE)("platform payments (Postgres)", () => {
     expect(await collectingAuth(pool, key, priya.id, own)).toBe(ownAuth);
   });
 
-  it("takes a Stripe host's commission as the application fee only when they're set to split", async () => {
+  it("takes no commission on a Stripe host's bookings, even one still set to split (5 Dec 2026)", async () => {
     expect(await stripeApplicationFee(pool, priya.id, 10_000)).toBe(0);
     await setHostPaymentSettings(pool, boss, priya.id, { mode: "split", commissionBps: 500, routeAccount: "acc_Host1234" });
-    expect(await stripeApplicationFee(pool, priya.id, 10_000)).toBe(500);
+    expect(await stripeApplicationFee(pool, priya.id, 10_000)).toBe(0);
     await setHostPaymentSettings(pool, boss, priya.id, { mode: "own", commissionBps: null, routeAccount: null });
+  });
+
+  it("splits product and course sales through Route only with Hourhand's keys and the host's linked account", async () => {
+    // Hourhand's keys were removed in an earlier test.
+    expect(await saleCollectingAuth(pool, key, priya.id)).toBeNull();
+    await savePlatformRazorpay(pool, key, boss, PLATFORM_KEY, PLATFORM_SECRET, accept);
+    expect(await saleCollectingAuth(pool, key, priya.id)).toBeNull(); // no linked account yet
+    await expect(setHostRouteAccount(pool, support, priya.id, "acc_Host1234")).rejects.toMatchObject({ code: "not_allowed" });
+    await expect(setHostRouteAccount(pool, boss, priya.id, "Host1234")).rejects.toMatchObject({ code: "format" });
+    await setHostRouteAccount(pool, boss, priya.id, "acc_Host1234");
+    // Setting the linked account doesn't change the host's (old) booking mode.
+    expect(await hostPaymentSettings(pool, priya.id)).toMatchObject({ mode: "own", routeAccount: "acc_Host1234" });
+    const auth = (await saleCollectingAuth(pool, key, priya.id))!;
+    expect(auth.keyId).toBe(PLATFORM_KEY);
+    // ₹8,000: 10% of ₹5,000 + 6.5% of ₹3,000 = ₹695 commission, ₹125.10 GST, ₹7,179.90 to the host.
+    expect(collectionTerms(auth, 800_000, "INR")).toEqual({
+      collectedVia: "platform", commissionMinor: 69_500, commissionGstMinor: 12_510, transferAccount: "acc_Host1234",
+      transfers: [{ account: "acc_Host1234", amount: 717_990, currency: "INR" }],
+    });
+    const { rows } = await pool.query("select detail from admin_audit where action = 'host.payments.route_account' and target_id = $1", [priya.id]);
+    expect(rows.at(-1)!.detail).toEqual({ from: null, to: "acc_Host1234" });
+    await setHostRouteAccount(pool, boss, priya.id, null);
+    expect(await saleCollectingAuth(pool, key, priya.id)).toBeNull();
   });
 });

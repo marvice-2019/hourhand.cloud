@@ -5,8 +5,12 @@ import { BillingApiError } from "../billing/providers";
 import { seal, unseal } from "../crypto/seal";
 import { keyPairAuth, maskKeyId, type HostRazorpayAuth, type PlatformCollection, type RazorpayMode } from "./host-razorpay";
 import type { RouteTransfer } from "./razorpay-orders";
+import { saleSplit } from "./commission";
 import { applicationFeeMinor } from "./stripe-connect";
 
+// 5 Dec 2026: guests now pay bookings, packages, questions and memberships into the host's own account (collectFor in
+// request-deps no longer reads the mode below), and product and course sales always go through Route
+// (saleCollectingAuth). The modes and payouts below stay for payments already taken that way.
 // How a host's guests pay (B18). By default ('own') they pay the host's own Razorpay or Stripe, as before. A super admin
 // can move a host to 'split' (guests pay Hourhand's Razorpay and Route sends the host's share to their linked account at
 // once) or 'platform' (guests pay Hourhand's Razorpay and Hourhand pays the host out by hand, recorded in a ledger).
@@ -163,23 +167,56 @@ export async function collectingAuth(db: Db, key: Buffer, hostId: string, own: (
   return { ...platform, collection };
 }
 
+/**
+ * The account that takes a product or course sale (digital products, recordings, cohorts; 5 Dec 2026): always Hourhand's
+ * Razorpay, with Route sending the host's share to their linked account at once and Hourhand keeping SALE_COMMISSION
+ * plus GST. Null when Hourhand's keys or the host's Route account aren't set up, so guests see payments as unavailable
+ * rather than paying without the commission. Bookings, packages, questions and memberships use the host's own account.
+ */
+export async function saleCollectingAuth(db: Db, key: Buffer, hostId: string): Promise<HostRazorpayAuth | null> {
+  const s = await hostPaymentSettings(db, hostId);
+  if (!s?.routeAccount) return null;
+  const platform = await loadPlatformRazorpay(db, key);
+  if (!platform) return null;
+  return { ...platform, collection: { mode: "split", commissionBps: 0, routeAccount: s.routeAccount, sale: true } };
+}
+
+/** Sets the Razorpay Route linked account a host's product and course sales are split to; null removes it. Audited. */
+export async function setHostRouteAccount(db: Db, actor: Actor, hostId: string, routeAccount: string | null): Promise<void> {
+  allowed(actor);
+  const next = routeAccount?.trim() || null;
+  if (next && !ROUTE_ACCOUNT.test(next)) throw new PlatformPaymentsRefused("format", "A Razorpay Route account id starts with acc_.");
+  const before = await hostPaymentSettings(db, hostId);
+  if (!before) throw new PlatformPaymentsRefused("no_account", "No such host.");
+  await db.query("update users set route_account_id = $2 where id = $1", [hostId, next]);
+  await audit(db, actor, "host.payments.route_account", "user", hostId, { from: before.routeAccount, to: next });
+}
+
 /** What a new Razorpay payment records about who took it, and the Route transfer to put on its order. */
 export function collectionTerms(auth: HostRazorpayAuth, amountMinor: number, currency: string): {
-  collectedVia: "host" | "platform"; commissionMinor: number; transferAccount: string | null; transfers?: RouteTransfer[];
+  collectedVia: "host" | "platform"; commissionMinor: number; transferAccount: string | null; transfers?: RouteTransfer[]; commissionGstMinor?: number;
 } {
   const c = auth.collection;
   if (!c) return { collectedVia: "host", commissionMinor: 0, transferAccount: null };
+  if (c.sale && c.routeAccount) {
+    const s = saleSplit(amountMinor);
+    return {
+      collectedVia: "platform", commissionMinor: s.commissionMinor, commissionGstMinor: s.gstMinor, transferAccount: c.routeAccount,
+      transfers: s.hostMinor > 0 ? [{ account: c.routeAccount, amount: s.hostMinor, currency }] : [],
+    };
+  }
   const commissionMinor = commissionOf(amountMinor, c.commissionBps);
   if (c.mode !== "split" || !c.routeAccount) return { collectedVia: "platform", commissionMinor, transferAccount: null };
   const share = amountMinor - commissionMinor;
   return { collectedVia: "platform", commissionMinor, transferAccount: c.routeAccount, transfers: share > 0 ? [{ account: c.routeAccount, amount: share, currency }] : [] };
 }
 
-/** Hourhand's application fee on a Stripe payment: the host's commission in 'split' mode, Hourhand's standard fee otherwise. */
-export async function stripeApplicationFee(db: Db, hostId: string, amountMinor: number): Promise<number> {
-  const s = await hostPaymentSettings(db, hostId);
-  if (s?.mode !== "split") return applicationFeeMinor(amountMinor);
-  return commissionOf(amountMinor, s.commissionBps ?? await defaultCommissionBps(db));
+/**
+ * Hourhand's application fee on a Stripe payment. Stripe takes bookings and packages only, and those go to the host with
+ * no commission (5 Dec 2026), so this is Hourhand's standard fee whatever the host's old payment mode says.
+ */
+export async function stripeApplicationFee(_db: Db, _hostId: string, amountMinor: number): Promise<number> {
+  return applicationFeeMinor(amountMinor);
 }
 
 // ---- Payouts for 'platform' mode ------------------------------------------------------------------------------------

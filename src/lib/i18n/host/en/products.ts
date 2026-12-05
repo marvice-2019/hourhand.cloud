@@ -63,4 +63,8 @@ export const products = {
   "products.rHostFull": "Your files would go over 50 MB. Remove or replace one first.",
   "products.rNoFile": "Choose a file to upload.",
   "products.rDemo": "Saving is off in the demo.",
+  "products.commissionMarginal": "Hourhand keeps {below} of the first {slab} of each sale and {above} of anything above, plus {gst} GST on that commission. The rest goes to your linked Razorpay account straight away.",
+  "products.commissionFlat": "Hourhand keeps {below} of sales up to {slab} and {above} of sales above {slab}, plus {gst} GST on that commission. The rest goes to your linked Razorpay account straight away.",
+  "products.split": "On {price}: commission {commission} + GST {gst}. You get {net}.",
+  "products.noRoute": "To sell at a price, Hourhand needs to link your Razorpay account for split payments. Contact Hourhand support. Free items work now.",
 } as const;
