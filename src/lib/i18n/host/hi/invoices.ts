@@ -2,7 +2,7 @@
 import type { invoices as en } from "../en/invoices";
 export const invoices: Record<keyof typeof en, string> = {
   "invoices.title": "GST इनवॉइस",
-  "invoices.intro": "अगर आप GST में रजिस्टर्ड हैं, तो अपनी जानकारी डालें। फिर आपको पेमेंट करने वाले हर मेहमान (बुकिंग या पैकेज के लिए) को ईमेल से टैक्स इनवॉइस मिलेगा। रिफ़ंड होने पर क्रेडिट नोट बनता है। कीमतों में GST शामिल माना जाता है। डिपॉज़िट पर इनवॉइस नहीं बनता।",
+  "invoices.intro": "आपको पेमेंट करने वाले हर गेस्ट को ईमेल पर एक दस्तावेज़ मिलता है: बुकिंग, पैकेज, मेंबरशिप का महीना, डिजिटल प्रोडक्ट या कोहोर्ट सीट के लिए। अगर आप GST में रजिस्टर्ड हैं तो अपनी डिटेल्स डालें, तब यह टैक्स इनवॉइस होगा और रिफ़ंड पर क्रेडिट नोट; कीमतें GST सहित मानी जाती हैं। GST डिटेल्स के बिना यह सादी रसीद होगी, जिस पर GST नहीं होगा। डिपॉज़िट पर कोई दस्तावेज़ नहीं बनता।",
   "invoices.detailsTitle": "आपकी GST जानकारी",
   "invoices.checkNote": "अपना SAC कोड और GST रेट अपने CA से पक्का कर लें। सप्लाई की जगह (place of supply) आपका रजिस्टर्ड राज्य माना जाता है, क्योंकि Hourhand मेहमानों का पता नहीं लेता।",
   "invoices.issued": "जारी किए गए",
@@ -23,7 +23,7 @@ export const invoices: Record<keyof typeof en, string> = {
   "invoices.prefix": "इनवॉइस प्रीफ़िक्स",
   "invoices.prefixHint": "इनवॉइस नंबर HH/2627/000001 जैसे होते हैं: प्रीफ़िक्स, वित्त वर्ष, क्रम संख्या। क्रेडिट नोट की अपनी अलग सीरीज़ चलती है।",
   "invoices.saved": "सेव हो गया। अब से हर पेमेंट पर GST इनवॉइस बनेगा।",
-  "invoices.removed": "GST जानकारी हटा दी गई। अब नए इनवॉइस नहीं बनेंगे; जो पहले जारी हो चुके हैं, वे बने रहेंगे।",
+  "invoices.removed": "GST डिटेल्स हटा दी गईं। अब गेस्ट को सादी रसीद मिलेगी; पहले बने इनवॉइस बने रहेंगे।",
   "invoices.save": "GST जानकारी सेव करें",
   "invoices.stop": "इनवॉइस जारी करना बंद करें",
   "invoices.demo": "GST इनवॉइस के लिए पेमेंट चाहिए, जो इस डेमो कॉपी में नहीं हैं।",
@@ -34,4 +34,11 @@ export const invoices: Record<keyof typeof en, string> = {
   "invoices.errorRate": "अपना GST रेट चुनें।",
   "invoices.errorPrefix": "1 से 4 अक्षर या अंक इस्तेमाल करें।",
   "invoices.errorPrefixCn": "ऐसा प्रीफ़िक्स चुनें जो CN से शुरू न हो: वह क्रेडिट नोट के लिए है।",
+  "invoices.errorRegistryState": "GST रजिस्ट्री में यह GSTIN {state} में रजिस्टर्ड है।",
+  "invoices.errorRegistryName": "यह आपके GSTIN के लिए GST रजिस्ट्री में दर्ज कानूनी नाम से मेल नहीं खाता: {name}।",
+  "invoices.errorRegistryInactive": "GST रजिस्ट्री के अनुसार यह GSTIN सक्रिय नहीं है, इसलिए इससे टैक्स इनवॉइस नहीं बन सकते।",
+  "invoices.errorRegistryMissing": "GST रजिस्ट्री में इस GSTIN का कोई रिकॉर्ड नहीं है। अपने रजिस्ट्रेशन सर्टिफ़िकेट से मिला लें।",
+  "invoices.registryUnreachable": "सेव हो गया। अभी GST रजिस्ट्री से संपर्क नहीं हो पाया, इसलिए सिर्फ़ GSTIN का फ़ॉर्मेट जाँचा गया।",
+  "invoices.registryAddressDiffers": "सेव हो गया, पर यह पता आपके GST रजिस्ट्रेशन वाले पते जैसा नहीं लगता। अपने सर्टिफ़िकेट से मिला लें।",
+  "invoices.registryChecked": "सेव करते समय आपकी डिटेल्स GST रजिस्ट्री से मिलाई जाती हैं।",
 };

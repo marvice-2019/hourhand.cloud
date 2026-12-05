@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { TaxProfileForm } from "@/components/TaxProfileForm";
+import { gstinLookupFromEnv } from "@/lib/gst/lookup";
 import { Card } from "@/components/ui/Card";
 import { authEnabled } from "@/lib/auth/auth";
 import { requireOwnAccount } from "@/lib/auth/session";
@@ -21,7 +22,7 @@ export default async function InvoicesPage() {
     <div>
       <h1 className="font-display text-xl text-text">{t("invoices.title")}</h1>
       <p className="mt-2 max-w-xl text-text-muted">{t("invoices.intro")}</p>
-      <Card className="mt-6 max-w-xl"><h2 className="mb-4 font-semibold text-text">{t("invoices.detailsTitle")}</h2><TaxProfileForm saved={profile} /></Card>
+      <Card className="mt-6 max-w-xl"><h2 className="mb-4 font-semibold text-text">{t("invoices.detailsTitle")}</h2><TaxProfileForm saved={profile} checksRegistry={gstinLookupFromEnv() !== null} /></Card>
       <p className="mt-3 max-w-xl text-sm text-text-muted">{t("invoices.checkNote")}</p>
 
       <section aria-labelledby="inv-list" className="mt-8">

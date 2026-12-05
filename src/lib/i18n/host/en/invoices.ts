@@ -1,7 +1,7 @@
 // Host dashboard words: invoices. English is the source; see docs/i18n-host.md.
 export const invoices = {
   "invoices.title": "GST invoices",
-  "invoices.intro": "If you're registered for GST, add your details and every guest who pays you (a booking or a package) gets a tax invoice by email. A refund issues a credit note. Prices are taken as including GST. Deposits aren't invoiced.",
+  "invoices.intro": "Every guest who pays you gets a document by email, for a booking, package, membership month, digital product or cohort place. If you're registered for GST, add your details and it's a tax invoice, with a credit note for a refund; prices are taken as including GST. Without GST details it's a plain receipt with no GST on it. Deposits get neither.",
   "invoices.detailsTitle": "Your GST details",
   "invoices.checkNote": "Check your SAC code and rate with your CA. Place of supply is your registered state, since Hourhand doesn't collect guests' addresses.",
   "invoices.issued": "Issued",
@@ -22,7 +22,7 @@ export const invoices = {
   "invoices.prefix": "Invoice prefix",
   "invoices.prefixHint": "Invoices are numbered like HH/2627/000001: prefix, financial year, serial. Credit notes run in their own series.",
   "invoices.saved": "Saved. Every payment from now on gets a GST invoice.",
-  "invoices.removed": "GST details removed. No new invoices; the ones already issued stay.",
+  "invoices.removed": "GST details removed. Guests now get plain receipts; the invoices already issued stay.",
   "invoices.save": "Save GST details",
   "invoices.stop": "Stop issuing invoices",
   "invoices.demo": "GST invoices need payments, which this demo copy doesn't have.",
@@ -33,4 +33,11 @@ export const invoices = {
   "invoices.errorRate": "Pick your GST rate.",
   "invoices.errorPrefix": "Use 1 to 4 letters or digits.",
   "invoices.errorPrefixCn": "Pick a prefix that doesn't start with CN: credit notes use that.",
+  "invoices.errorRegistryState": "The GST registry has this GSTIN registered in {state}.",
+  "invoices.errorRegistryName": "This doesn't match the legal name the GST registry has for your GSTIN: {name}.",
+  "invoices.errorRegistryInactive": "The GST registry shows this GSTIN isn't active, so it can't issue tax invoices.",
+  "invoices.errorRegistryMissing": "The GST registry has no record of this GSTIN. Check it against your registration certificate.",
+  "invoices.registryUnreachable": "Saved. The GST registry couldn't be reached just now, so only the GSTIN's format was checked.",
+  "invoices.registryAddressDiffers": "Saved, but this address doesn't look like the one on your GST registration. Check it matches your certificate.",
+  "invoices.registryChecked": "Your details are checked against the GST registry when you save.",
 } as const;
