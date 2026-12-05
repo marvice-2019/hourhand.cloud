@@ -36,7 +36,7 @@ export const settings = {
   "settings.errDeletePhone": "Type your phone number as shown to confirm.",
   "settings.errDeletePlan": "We couldn't cancel your plan's renewal, so your account is still open. Try again, or cancel the plan from the Plan page first.",
   "settings.errDeleteMemberships": "We couldn't stop your clients' memberships from renewing, so your account is still open. Try again in a few minutes.",
-  "settings.errDeleteMembershipsNoRazorpay": "Your clients still have memberships that renew through Razorpay. Reconnect Razorpay in Integrations, or cancel them in your Razorpay Dashboard, then delete your account.",
+  "settings.errDeleteMembershipsNoRazorpay": "Your clients still have memberships that renew through Razorpay. Reconnect Razorpay in Integrations, or cancel them immediately (not at the end of the billing cycle) in your Razorpay Dashboard, then delete your account.",
   "settings.guardTitle": "Guests who don't turn up",
   "settings.guardIntro": "Ask a guest who has missed your sessions before to pay a refundable deposit to book a free time again. It goes back to them a day after the session, or when they cancel in time, and you keep it only if they miss again. It needs Solo or Duo and your payment account; without them, guests book as usual. Paid sessions and bookings you make yourself aren't affected.",
   "settings.guardIsOn": "On: after {n} missed sessions, a {amount} deposit.",

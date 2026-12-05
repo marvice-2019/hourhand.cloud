@@ -61,7 +61,7 @@ describe("deleting an account with a paid plan", () => {
     const { deleteMyAccount } = await import("./actions");
     const { DELETE_ACCOUNT_MESSAGES } = await import("./delete-account-messages");
     expect(await deleteMyAccount({}, form(HOST.email))).toEqual({ error: DELETE_ACCOUNT_MESSAGES.membershipsNoRazorpay });
-    expect(DELETE_ACCOUNT_MESSAGES.membershipsNoRazorpay).toMatch(/Reconnect Razorpay in Integrations, or cancel them in your Razorpay Dashboard/);
+    expect(DELETE_ACCOUNT_MESSAGES.membershipsNoRazorpay).toMatch(/Reconnect Razorpay in Integrations, or cancel them immediately \(not at the end of the billing cycle\) in your Razorpay Dashboard/);
     expect(calls).toEqual([`cancelRenewal:${HOST.id}`, `cancelAddons:${HOST.id}`, `cancelMemberships:${HOST.id}`]);
   });
 

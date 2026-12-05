@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 import type pg from "pg";
 import { verifyRazorpaySignature } from "../billing/webhooks";
 import { seal, unseal } from "../crypto/seal";
-import { receiveMembershipEvent } from "./memberships";
-import { parseRazorpayMembershipEvent } from "./provider";
+import { receiveMembershipEvent, stopIfHostClosed } from "./memberships";
+import { parseRazorpayMembershipEvent, type MembershipProvider } from "./provider";
 
 // Each host's Razorpay sends subscription events for their members to /api/webhooks/memberships/<host id>, signed with
 // a secret Hourhand generated for that host (the host pastes it into Razorpay → Settings → Webhooks). The signature is
@@ -46,9 +46,15 @@ export async function webhookLastSeen(db: Db, hostId: string): Promise<Date | nu
 /**
  * POST /api/webhooks/memberships/[hostId]. 200 once handled (or ignored), 400 for a bad signature or body, 404 for a
  * host with no webhook secret, and 500 when applying fails so Razorpay delivers it again.
+ *
+ * An event for a subscription whose host has closed their account, and that would still renew, also cancels it at
+ * Razorpay now (stopIfHostClosed, through `providerFor` on the host's own Razorpay account): the backstop for a
+ * membership started while the host was closing, which the close itself never saw. A repeat delivery tries again, so a
+ * cancel that failed (500) is retried by Razorpay's own redelivery.
  */
 export async function handleMembershipWebhook(
   pool: pg.Pool, key: Buffer, hostId: string, raw: string, headers: Headers, now: Date,
+  providerFor: (hostId: string) => Promise<MembershipProvider | null>,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   if (!UUID.test(hostId)) return { status: 404, body: { error: "not_found" } };
   const secret = await storedSecret(pool, key, hostId);
@@ -64,6 +70,10 @@ export async function handleMembershipWebhook(
   if (!event) return { status: 400, body: { error: "bad_body" } };
   try {
     const outcome = await receiveMembershipEvent(pool, hostId, event, String(body.event), now);
+    if (event.subscriptionId && (await stopIfHostClosed({ pool, providerFor }, hostId, event.subscriptionId, now)) === "no_provider") {
+      // Nothing to retry with: Razorpay is no longer connected. Logged so it can be cancelled by hand.
+      console.error(`[memberships] subscription ${event.subscriptionId} of closed host ${hostId} still renews and Razorpay isn't connected`);
+    }
     return { status: 200, body: { ok: true, outcome } };
   } catch (error) {
     console.error(`[memberships] webhook ${event.eventId} (${String(body.event)}) for host ${hostId} failed; Razorpay will retry`, error);

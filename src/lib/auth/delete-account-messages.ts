@@ -6,5 +6,5 @@ export const DELETE_ACCOUNT_MESSAGES = {
   phone: "Type your phone number as shown to confirm.",
   plan: "We couldn't cancel your plan's renewal, so your account is still open. Try again, or cancel the plan from the Plan page first.",
   memberships: "We couldn't stop your clients' memberships from renewing, so your account is still open. Try again in a few minutes.",
-  membershipsNoRazorpay: "Your clients still have memberships that renew through Razorpay. Reconnect Razorpay in Integrations, or cancel them in your Razorpay Dashboard, then delete your account.",
+  membershipsNoRazorpay: "Your clients still have memberships that renew through Razorpay. Reconnect Razorpay in Integrations, or cancel them immediately (not at the end of the billing cycle) in your Razorpay Dashboard, then delete your account.",
 } as const;

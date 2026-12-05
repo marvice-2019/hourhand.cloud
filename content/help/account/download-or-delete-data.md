@@ -19,7 +19,7 @@ For a client who asks for their own data, see [Client requests](/help/clients/cl
 ## Delete your account
 If you're on a paid plan or pay for an add-on such as a custom domain, deleting your account cancels their renewal for you, so you aren't charged again. Nothing is refunded for the period you already paid for. See [Change or cancel your plan](/help/account/change-or-cancel-plan).
 
-If you sell memberships, deleting your account also stops every client's membership renewing, so no client is charged again. Each client gets an email saying you closed your account. Nothing they already paid is refunded automatically. Razorpay must be connected under [Integrations](/dashboard/integrations) to do this: if it isn't, reconnect it or cancel the memberships in your Razorpay Dashboard first. See [Memberships](/help/payments/memberships).
+If you sell memberships, deleting your account also stops every client's membership renewing, so no client is charged again. Each client gets an email saying you closed your account. Nothing they already paid is refunded automatically. Razorpay must be connected under [Integrations](/dashboard/integrations) to do this: if it isn't, reconnect it or cancel the memberships in your Razorpay Dashboard first. Cancel them immediately, not at the end of the billing cycle. See [Memberships](/help/payments/memberships).
 
 1. Open [Settings](/dashboard/settings).
 2. Under **Delete your account**, type your email exactly as shown. If you signed up with your phone, type your phone number instead.
@@ -49,7 +49,7 @@ Hourhand couldn't reach your payment provider to stop the plan or an add-on rene
 Razorpay didn't accept the change for at least one member, so Hourhand didn't close your account. Memberships that did stop stay stopped. Try again in a few minutes. If it keeps happening, check that Razorpay is still connected under [Integrations](/dashboard/integrations).
 
 ### "Your clients still have memberships that renew through Razorpay"
-Razorpay isn't connected to Hourhand, so Hourhand can't stop those memberships, and it didn't close your account. Reconnect Razorpay under [Integrations](/dashboard/integrations) and delete again, or cancel each membership in your Razorpay Dashboard first.
+Razorpay isn't connected to Hourhand, so Hourhand can't stop those memberships, and it didn't close your account. Reconnect Razorpay under [Integrations](/dashboard/integrations) and delete again, or cancel each membership in your Razorpay Dashboard first. Cancel each one immediately, not at the end of its billing cycle.
 
 ### I deleted my account by mistake
 Write to support@hourhand.cloud as soon as you can, from the email on the account. Your data is kept for 30 days after you delete.
