@@ -67,16 +67,16 @@ await pool.query("insert into subscriptions (user_id, plan, interval, provider, 
 
 // Connect Razorpay keys on the Integrations page
 const pj = await signIn(priya.email);
-let html = await (await get("/dashboard/integrations", pj)).text();
+let html = await (await get("/dashboard/integrations?app=razorpay", pj)).text();
 check(html.includes("Key ID") && html.includes("never holds your money"), "Integrations page offers to connect Razorpay");
-let res = await submitForm(pj, "/dashboard/integrations", 'name="keyId"', { keyId: "rzp_test_e2ehost1234", keySecret: "wrong-value" });
+let res = await submitForm(pj, "/dashboard/integrations?app=razorpay", 'name="keyId"', { keyId: "rzp_test_e2ehost1234", keySecret: "wrong-value" });
 check(res?.status === 303 && res.headers.get("location")?.includes("error=rejected"), `wrong key pair refused (${res?.status} ${res?.headers.get("location")})`);
 check((await pool.query("select 1 from integrations where user_id = $1", [priya.id])).rowCount === 0, "…and nothing stored");
-res = await submitForm(pj, "/dashboard/integrations", 'name="keyId"', { keyId: "rzp_test_e2ehost1234", keySecret: "e2e-host-key" });
+res = await submitForm(pj, "/dashboard/integrations?app=razorpay", 'name="keyId"', { keyId: "rzp_test_e2ehost1234", keySecret: "e2e-host-key" });
 check(res?.status === 303 && res.headers.get("location")?.includes("connected=1"), "right key pair connects");
 const integ = (await pool.query("select public_id, mode, credentials_encrypted from integrations where user_id = $1 and provider = 'razorpay'", [priya.id])).rows[0];
 check(integ?.mode === "test" && !Buffer.from(integ.credentials_encrypted).toString("latin1").includes("e2e-host-key"), "stored encrypted, test mode");
-html = await (await get("/dashboard/integrations", pj)).text();
+html = await (await get("/dashboard/integrations?app=razorpay", pj)).text();
 check(html.includes("rzp_test_••••1234") && html.includes("Test mode"), "page shows the masked key and Test mode");
 
 // Price the coaching event (the editor saves through a client-side action, so set it directly here)
