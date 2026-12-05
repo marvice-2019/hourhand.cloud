@@ -9,7 +9,7 @@ import { translator } from "@/lib/i18n/host/lib-messages";
 import { useHostI18n } from "./HostI18nProvider";
 
 // deleteMyAccount words its errors in English; each is shown as the same line in the host's language.
-const say = translator(DELETE_ACCOUNT_MESSAGES, { demo: "settings.errDeleteDemo", email: "settings.errDeleteEmail", phone: "settings.errDeletePhone", plan: "settings.errDeletePlan", memberships: "settings.errDeleteMemberships" });
+const say = translator(DELETE_ACCOUNT_MESSAGES, { demo: "settings.errDeleteDemo", email: "settings.errDeleteEmail", phone: "settings.errDeletePhone", plan: "settings.errDeletePlan", memberships: "settings.errDeleteMemberships", membershipsNoRazorpay: "settings.errDeleteMembershipsNoRazorpay" });
 
 /** `phone` is set for a phone sign-up: they confirm with their number, since their email is only a placeholder. */
 export function DeleteAccountForm({ email, phone }: { email: string; phone?: string }) {

@@ -545,7 +545,8 @@ export function renderPollClosedMail(c: { title: string; hostTimezone: string; h
 }
 
 export interface MembershipMailContext {
-  what: "joined" | "renewed" | "payment_failed" | "halted" | "cancel_requested" | "ended";
+  /** host_closed: the host closed their Hourhand account, so the membership stopped (sent to the client only). */
+  what: "joined" | "renewed" | "payment_failed" | "halted" | "cancel_requested" | "ended" | "host_closed";
   hostName: string; hostEmail: string; guestName: string; guestEmail: string; planName: string; sessions: number; priceMinor: number;
   creditsLeft: number; paidThrough: Date | null; timezone: string; memberUrl: string; dashboardUrl: string;
   /** The host's language, for the host's copy. */
@@ -579,6 +580,13 @@ export function renderMembershipMail(to: "guest" | "host", c: MembershipMailCont
         until ? `You can still book the sessions you have left for times before ${until}.` : undefined);
       case "ended": return mail(`Your ${c.planName} membership has ended`, "Membership ended",
         `Hi ${c.guestName}, your ${c.planName} membership with ${c.hostName} has ended and won't be charged again. Thanks for being a member.`);
+      case "host_closed":
+        // Closing the account switched off the host's event types, so there is nothing left to book: no link, no sessions left.
+        return render(`${c.planName} won't renew`, {
+          heading: "Membership stopped",
+          intro: `Hi ${c.guestName}, ${c.hostName} has closed their Hourhand account, so your ${c.planName} membership won't renew and you won't be charged again.`,
+          rows, note: `Nothing you've already paid is refunded automatically. Reply to this email to reach ${c.hostName}.`, ...sign,
+        }, { replyTo: c.hostEmail });
     }
   }
   const l = hl(c);
@@ -597,6 +605,8 @@ export function renderMembershipMail(to: "guest" | "host", c: MembershipMailCont
     case "cancel_requested": return host("Cancelled");
     case "renewed": return host("Renewed");
     case "ended": return host("Ended");
+    // Never queued: the host is the one closing their account.
+    case "host_closed": return host("Ended");
   }
 }
 

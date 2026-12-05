@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const HOST = { id: "11111111-1111-4111-8111-111111111111", email: "host@example.com", name: "Host", slug: "host", timezone: "Asia/Kolkata", timeFormat: "12h", locale: "en" };
-const state = { plan: "cancelled" as "cancelled" | "nothing" | "failed", addons: "nothing" as "cancelled" | "nothing" | "failed", memberships: "nothing" as "cancelled" | "nothing" | "failed" };
+const state = { plan: "cancelled" as "cancelled" | "nothing" | "failed", addons: "nothing" as "cancelled" | "nothing" | "failed", memberships: "nothing" as "cancelled" | "nothing" | "failed" | "no_razorpay" };
 const calls: string[] = [];
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
@@ -19,7 +19,7 @@ vi.mock("@/lib/billing/addons", () => ({
 }));
 vi.mock("@/lib/memberships/request-deps", () => ({ requestMembershipDeps: () => ({}) }));
 vi.mock("@/lib/memberships/handlers", () => ({
-  cancelMembershipsBeforeClose: async (_deps: unknown, hostId: string) => { calls.push(`cancelMemberships:${hostId}`); return state.memberships; },
+  cancelMembershipsBeforeClose: async (_pool: unknown, _deps: unknown, hostId: string) => { calls.push(`cancelMemberships:${hostId}`); return state.memberships; },
 }));
 vi.mock("@/lib/data", () => ({ store: { deleteAccount: async (userId: string) => { calls.push(`deleteAccount:${userId}`); } } }));
 
@@ -52,6 +52,16 @@ describe("deleting an account with a paid plan", () => {
     const { deleteMyAccount } = await import("./actions");
     const { DELETE_ACCOUNT_MESSAGES } = await import("./delete-account-messages");
     expect(await deleteMyAccount({}, form(HOST.email))).toEqual({ error: DELETE_ACCOUNT_MESSAGES.memberships });
+    expect(calls).toEqual([`cancelRenewal:${HOST.id}`, `cancelAddons:${HOST.id}`, `cancelMemberships:${HOST.id}`]);
+  });
+
+  it("keeps the account open when clients' memberships still renew but Razorpay isn't connected", async () => {
+    state.plan = "nothing";
+    state.memberships = "no_razorpay";
+    const { deleteMyAccount } = await import("./actions");
+    const { DELETE_ACCOUNT_MESSAGES } = await import("./delete-account-messages");
+    expect(await deleteMyAccount({}, form(HOST.email))).toEqual({ error: DELETE_ACCOUNT_MESSAGES.membershipsNoRazorpay });
+    expect(DELETE_ACCOUNT_MESSAGES.membershipsNoRazorpay).toMatch(/Reconnect Razorpay in Integrations, or cancel them in your Razorpay Dashboard/);
     expect(calls).toEqual([`cancelRenewal:${HOST.id}`, `cancelAddons:${HOST.id}`, `cancelMemberships:${HOST.id}`]);
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BookingEmailKind } from "../data/notifications";
-import { renderBookingMail, renderCalendarAlert, renderGuestEmailCode, renderMagicLink, type BookingMailContext } from "./templates";
+import { renderBookingMail, renderCalendarAlert, renderGuestEmailCode, renderMagicLink, renderMembershipMail, type BookingMailContext } from "./templates";
 
 const ctx: BookingMailContext = {
   bookingId: "b1", eventName: "Coaching", hostName: "Priya Sharma", hostEmail: "priya@example.com", hostTimezone: "Asia/Kolkata", hostTimeFormat: "24h",
@@ -193,5 +193,21 @@ describe("guest email code (B11)", () => {
 
   it("is written in the guest's language", () => {
     expect(renderGuestEmailCode({ ...c, locale: "hi" }).subject).toContain("आपका कोड 042917");
+  });
+});
+
+describe("membership stopped because the host closed their account", () => {
+  const c = { hostName: "Priya", hostEmail: "priya@example.com", guestName: "Kiran", guestEmail: "kiran@example.com", planName: "Monthly 4", sessions: 4, priceMinor: 600_000,
+    creditsLeft: 3, paidThrough: new Date("2026-12-20T00:00:00Z"), timezone: "Asia/Kolkata", memberUrl: "https://hourhand.test/member/m123", dashboardUrl: "https://hourhand.test/dashboard/memberships" };
+
+  it("says the host closed their account and the client won't be charged again, with nothing to book", () => {
+    const m = renderMembershipMail("guest", { ...c, what: "host_closed" });
+    expect(m.subject).toBe("Monthly 4 won't renew");
+    expect(m.text).toContain("Priya has closed their Hourhand account, so your Monthly 4 membership won't renew and you won't be charged again.");
+    expect(m.text).toContain("refunded automatically");
+    // Closing switched the host's event types off: no booking link, no "you've cancelled", no sessions to book.
+    expect(m.text).not.toContain(c.memberUrl);
+    expect(m.text).not.toContain("You've cancelled");
+    expect(m.text).not.toMatch(/still book/i);
   });
 });

@@ -5,7 +5,7 @@ import { isNamedError } from "../data/types";
 import type { HostRazorpayAuth } from "../payments/host-razorpay";
 import { parseOfferInput, type OfferRefusedError } from "../offers/offers";
 import { BOOKING_LIMITS, type createRateLimiter } from "../rate-limit";
-import { cancelMembership, publicMembershipPlan, startMembership, type MembershipProviderError } from "./memberships";
+import { cancelMembership, publicMembershipPlan, startMembership, stopMembershipForClose, type MembershipProviderError } from "./memberships";
 import type { MembershipProvider } from "./provider";
 
 type Limiter = Pick<ReturnType<typeof createRateLimiter>, "take">;
@@ -79,29 +79,38 @@ export async function handleCancelMembership(deps: MembershipDeps | null, input:
   }
 }
 
+/** What cancelMembershipsBeforeClose found: no_razorpay when memberships still renew but Hourhand can't reach them. */
+export type CloseMembershipsResult = "cancelled" | "nothing" | "failed" | "no_razorpay";
+
 /**
- * Stops every client's membership renewing before the host closes their account, the way a client's own cancel does
- * (cancelMembership): a paid month runs to its end, nothing is refunded, and the client gets the usual cancellation
- * email. Every membership is tried; "failed" when Razorpay refused any of them, so the account stays open and the host
- * can try again. With no Razorpay connected there is nothing Hourhand can stop, so that counts as "nothing".
+ * Stops every client's membership renewing before the host closes their account (stopMembershipForClose): an active
+ * one runs to the end of its paid month, any other is cancelled at Razorpay now, nothing is refunded, and only the
+ * client is emailed. Every membership is tried; "failed" when any of them couldn't be stopped, so the account stays
+ * open and the host can try again. "no_razorpay" when some still renew but Razorpay isn't connected (or this server
+ * can't read its keys): closing then would leave clients being charged by a closed account.
  */
-export async function cancelMembershipsBeforeClose(deps: Pick<MembershipDeps, "pool" | "authFor" | "providerFor"> | null, hostId: string, now: Date): Promise<"cancelled" | "nothing" | "failed"> {
-  if (!deps) return "nothing";
-  const { rows } = await deps.pool.query(
-    `select token from memberships where host_id = $1 and status not in ('cancelled', 'completed', 'expired') and not cancel_at_period_end order by created_at`, [hostId]);
-  if (rows.length === 0) return "nothing";
-  const auth = await deps.authFor(hostId);
-  if (!auth) return "nothing";
-  const provider = deps.providerFor(auth);
-  let result: "cancelled" | "nothing" | "failed" = "nothing";
-  for (const { token } of rows) {
-    try {
-      if ((await cancelMembership({ pool: deps.pool, provider }, token as string, now)) !== "already" && result === "nothing") result = "cancelled";
-    } catch (err) {
-      if (isNamedError(err, "NotFoundError")) continue;
-      if (!isNamedError<MembershipProviderError>(err, "MembershipProviderError")) throw err;
-      result = "failed";
+export async function cancelMembershipsBeforeClose(pool: pg.Pool, deps: Pick<MembershipDeps, "authFor" | "providerFor"> | null, hostId: string, now: Date): Promise<CloseMembershipsResult> {
+  try {
+    const { rows } = await pool.query(
+      `select id from memberships where host_id = $1 and status not in ('cancelled', 'completed', 'expired') and not cancel_at_period_end order by created_at`, [hostId]);
+    if (rows.length === 0) return "nothing";
+    const auth = deps ? await deps.authFor(hostId) : null;
+    if (!deps || !auth) return "no_razorpay";
+    const provider = deps.providerFor(auth);
+    let result: CloseMembershipsResult = "nothing";
+    for (const { id } of rows) {
+      try {
+        if ((await stopMembershipForClose({ pool, provider }, id as string, now)) !== "already" && result === "nothing") result = "cancelled";
+      } catch (err) {
+        if (isNamedError(err, "NotFoundError")) continue;
+        if (!isNamedError<MembershipProviderError>(err, "MembershipProviderError")) console.error("[account] a membership could not be stopped before closing", { hostId, membershipId: id, err });
+        result = "failed";
+      }
     }
+    return result;
+  } catch (err) {
+    // Reading the memberships or the Razorpay keys failed: the account stays open with a message, not a crash.
+    console.error("[account] memberships could not be checked before closing", { hostId, err });
+    return "failed";
   }
-  return result;
 }

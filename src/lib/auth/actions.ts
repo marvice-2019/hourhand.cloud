@@ -40,8 +40,10 @@ export async function deleteMyAccount(_prev: DeleteAccountState, form: FormData)
   if (plan === "failed") return { error: DELETE_ACCOUNT_MESSAGES.plan };
   if (await cancelAddonRenewalsBeforeClose(pool, user.id) === "failed") return { error: DELETE_ACCOUNT_MESSAGES.plan };
   // Clients' memberships renew on the host's own Razorpay account: they stop too, so no client is charged by a closed
-  // account. A paid month runs out and nothing is refunded.
-  if (await cancelMembershipsBeforeClose(requestMembershipDeps(), user.id, new Date()) === "failed") return { error: DELETE_ACCOUNT_MESSAGES.memberships };
+  // account. Nothing is refunded. Without Razorpay connected they can't be stopped from here, so the account stays open.
+  const memberships = await cancelMembershipsBeforeClose(pool, requestMembershipDeps(), user.id, new Date());
+  if (memberships === "failed") return { error: DELETE_ACCOUNT_MESSAGES.memberships };
+  if (memberships === "no_razorpay") return { error: DELETE_ACCOUNT_MESSAGES.membershipsNoRazorpay };
   await store.deleteAccount(user.id);
   redirect("/sign-in?closed=1");
 }

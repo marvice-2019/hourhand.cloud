@@ -5,7 +5,7 @@ import { creditsLeft } from "./memberships";
 
 /** Renders a queued membership_guest / membership_host email (dedupe key membership:<id>:<what>:<ref>:<to>). */
 export async function renderMembership(pool: pg.Pool, c: { kind: string; dedupe_key: string }, baseUrl: string, now: Date): Promise<RenderedMail | { skip: string }> {
-  const m = /^membership:([0-9a-f-]{36}):(joined|renewed|payment_failed|halted|cancel_requested|ended):[^:]+:(guest|host)$/.exec(c.dedupe_key);
+  const m = /^membership:([0-9a-f-]{36}):(joined|renewed|payment_failed|halted|cancel_requested|ended|host_closed):[^:]+:(guest|host)$/.exec(c.dedupe_key);
   if (!m) return { skip: "not a membership email" };
   const { rows: [r] } = await pool.query(
     `select m.id, m.status, m.cancel_at_period_end, m.paid_through, m.guest_name, m.guest_email, m.sessions, m.price_minor, m.token,

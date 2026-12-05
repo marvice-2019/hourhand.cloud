@@ -372,7 +372,8 @@ export async function checkMovedMembershipCredit(client: Client, newBookingId: s
 
 // ---------- Provider events ----------
 
-export type MembershipMail = "joined" | "renewed" | "payment_failed" | "halted" | "cancel_requested" | "ended";
+/** host_closed: the client's membership stopped because the host closed their Hourhand account (client email only). */
+export type MembershipMail = "joined" | "renewed" | "payment_failed" | "halted" | "cancel_requested" | "ended" | "host_closed";
 
 async function queueMail(client: Client, m: { id: string; host_id: string; guest_email: string; host_email: string }, what: MembershipMail, ref: string, now: Date, to: ("guest" | "host")[]): Promise<void> {
   for (const who of to) {
@@ -531,6 +532,59 @@ export async function cancelMembership(deps: { pool: pg.Pool; provider: Membersh
     }
     await queueMail(client, row, "cancel_requested", m.id, now, ["guest", "host"]);
     return atPeriodEnd ? "cancelling" as const : "cancelled" as const;
+  });
+  kickJobs();
+  return outcome;
+}
+
+/** Statuses after which a subscription never charges again. */
+const ENDED: MembershipStatus[] = ["cancelled", "completed", "expired"];
+
+/**
+ * Stops one membership renewing because its host is closing their Hourhand account. An active membership runs to the
+ * end of its paid month (the provider cancels at cycle end). Every other one (not yet paid, a failed renewal the
+ * provider is still retrying, on hold, paused) is cancelled at the provider now, so no charge is tried again. When the
+ * provider refuses because the subscription has already ended there (cancelled in its dashboard, or a webhook that
+ * never arrived), the row is brought in line instead. Only the client is emailed, saying the host closed their account.
+ * Nothing is refunded. A refusal for any other reason is a MembershipProviderError, and nothing changes here.
+ */
+export async function stopMembershipForClose(deps: { pool: pg.Pool; provider: MembershipProvider }, membershipId: string, now: Date): Promise<"stopping" | "stopped" | "already"> {
+  const { pool, provider } = deps;
+  const { rows: [m] } = await pool.query("select id, status, cancel_at_period_end, provider_subscription_id from memberships where id = $1", [membershipId]);
+  if (!m) throw new NotFoundError("Membership");
+  if (m.cancel_at_period_end || ENDED.includes(m.status)) return "already";
+  const atPeriodEnd = m.status === "active";
+  // The provider's own status when the subscription had already ended there.
+  let endedAs: MembershipStatus | null = null;
+  if (m.provider_subscription_id) {
+    try {
+      await provider.cancel(m.provider_subscription_id, atPeriodEnd);
+    } catch (error) {
+      if (!(error instanceof BillingApiError) || error.retryable) throw providerError("Membership could not be cancelled", error);
+      let status: MembershipStatus;
+      try {
+        ({ status } = await provider.get(m.provider_subscription_id));
+      } catch (getError) {
+        throw providerError("Membership could not be checked", getError);
+      }
+      if (!ENDED.includes(status)) throw providerError("Membership could not be cancelled", error);
+      endedAs = status;
+    }
+  }
+  const outcome = await inTx(pool, async (client) => {
+    const { rows: [row] } = await client.query(
+      "select m.id, m.host_id, m.guest_email, u.email as host_email from memberships m join users u on u.id = m.host_id where m.id = $1 for update of m", [m.id]);
+    if (endedAs) {
+      // As the provider's cancelled/completed webhook would have set it.
+      await client.query("update memberships set status = $2, status_event_at = $3, ended_at = coalesce(ended_at, $3), updated_at = $3 where id = $1", [m.id, endedAs, now]);
+    } else if (atPeriodEnd) {
+      await client.query("update memberships set cancel_at_period_end = true, cancel_requested_at = $2, updated_at = $2 where id = $1", [m.id, now]);
+    } else {
+      await client.query(
+        "update memberships set status = 'cancelled', status_event_at = $2, cancel_requested_at = $2, ended_at = $2, updated_at = $2 where id = $1", [m.id, now]);
+    }
+    await queueMail(client, row, "host_closed", m.id, now, ["guest"]);
+    return atPeriodEnd && !endedAs ? "stopping" as const : "stopped" as const;
   });
   kickJobs();
   return outcome;
