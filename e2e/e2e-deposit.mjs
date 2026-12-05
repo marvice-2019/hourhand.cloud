@@ -61,7 +61,7 @@ const pool = new pg.Pool({ connectionString: databaseUrl });
 const { rows: [priya] } = await pool.query("select id, email from users where slug = 'priya'");
 await pool.query("insert into subscriptions (user_id, plan, interval, provider, provider_subscription_id, status, current_period_end) values ($1, 'solo', 'month', 'razorpay', 'sub_e2e_dep', 'active', now() + interval '20 days')", [priya.id]);
 const pj = await signIn(priya.email);
-let res = await submitForm(pj, "/dashboard/integrations", 'name="keyId"', { keyId: "rzp_test_e2ehost1234", keySecret: "e2e-host-key" });
+let res = await submitForm(pj, "/dashboard/integrations?app=razorpay", 'name="keyId"', { keyId: "rzp_test_e2ehost1234", keySecret: "e2e-host-key" });
 check(res?.status === 303, "Razorpay keys connected");
 const { rows: [coaching] } = await pool.query("update event_types set deposit_minor = 20000, currency = 'INR' where user_id = $1 and slug = 'coaching' returning id", [priya.id]);
 const page = await (await get("/priya/coaching")).text();

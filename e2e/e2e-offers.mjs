@@ -63,7 +63,7 @@ const pj = await signIn(priya.email);
 let html = await (await get("/dashboard/offers", pj)).text();
 check(html.includes("They come with the Solo and Duo plans"), "Free plan: offers page explains it needs Solo or Duo");
 await pool.query("insert into subscriptions (user_id, plan, interval, provider, provider_subscription_id, status, current_period_end) values ($1, 'solo', 'month', 'razorpay', 'sub_e2e_offers', 'active', now() + interval '20 days')", [priya.id]);
-let res = await submitForm(pj, "/dashboard/integrations", 'name="keyId"', { keyId: "rzp_test_e2ehost1234", keySecret: "e2e-host-key" });
+let res = await submitForm(pj, "/dashboard/integrations?app=razorpay", 'name="keyId"', { keyId: "rzp_test_e2ehost1234", keySecret: "e2e-host-key" });
 check(res?.status === 303, "Razorpay keys connected");
 const CH = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const check14 = (s) => { let sum = 0; for (let i = 0; i < 14; i++) { const p = CH.indexOf(s[i]) * (i % 2 ? 2 : 1); sum += Math.floor(p / 36) + (p % 36); } return CH[(36 - (sum % 36)) % 36]; };

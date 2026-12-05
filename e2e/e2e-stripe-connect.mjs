@@ -75,9 +75,9 @@ await pool.query("insert into subscriptions (user_id, plan, interval, provider, 
 
 // --- Connect (part A)
 const pj = await signIn(priya.email);
-let html = await (await get("/dashboard/integrations", pj)).text();
+let html = await (await get("/dashboard/integrations?app=stripe", pj)).text();
 check(html.includes("Connect Stripe") && html.includes("Country of your business") && !html.includes('value="IN"'), "Integrations offers Stripe with a country choice (no India)");
-let res = await submitForm(pj, "/dashboard/integrations", 'name="country"', { country: "US" });
+let res = await submitForm(pj, "/dashboard/integrations?app=stripe", 'name="country"', { country: "US" });
 const onboarding = res?.headers.get("location") ?? "";
 check(res?.status === 303 && onboarding.startsWith("https://connect.stripe.fake/setup/acct_"), `Connect Stripe sends the host to Stripe's onboarding (${res?.status} ${onboarding})`);
 const row = (await pool.query("select public_id, onboarding, currency, credentials_encrypted from integrations where user_id = $1 and provider = 'stripe'", [priya.id])).rows[0];
@@ -146,7 +146,7 @@ check(res.status === 200 && (await res.json()).outcome === "duplicate", "the sam
 // Switching guard, then refund on cancel
 const g3 = `stripe-held-${Date.now()}@example.com`;
 const b3 = await (await book(slots[Math.floor(slots.length / 2)], g3)).json();
-res = await submitForm(pj, "/dashboard/integrations", ">Disconnect<", {});
+res = await submitForm(pj, "/dashboard/integrations?app=stripe", ">Disconnect<", {});
 check(res?.headers.get("location")?.includes("stripe_error=busy"), "Stripe can't be disconnected while a guest is paying");
 await pool.query("update bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'system', hold_expires_at = null where id = $1", [b3.bookingId]);
 await pool.query("update payments set status = 'failed' where booking_id = $1", [b3.bookingId]);
