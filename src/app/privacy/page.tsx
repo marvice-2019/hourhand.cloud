@@ -48,6 +48,7 @@ export default function PrivacyPage() {
             If you connect Zoom: your Zoom user id and email, and the access key Zoom gives us, sealed with AES-256-GCM encryption. We use them only to create, move and delete the Zoom meetings for your bookings, and keep each meeting&apos;s id and join link with its booking. We never read your other meetings, recordings or chats. When you disconnect Zoom in Hourhand, or remove Hourhand from your Zoom account, we delete the key and your Zoom ids straight away (<Link className={a} href="/zoom">how to connect and remove Zoom</Link>).
           </li>
           <li>If you take payments: your own Razorpay key pair, which we seal with AES-256-GCM encryption before storing it, or the id of your Stripe account with its country, currency and setup status (an id, not a password or key). If you sell products or cohort places at a price (see &ldquo;How guests&apos; payments flow&rdquo; below): the id of your linked Razorpay account, and for each sale Hourhand&apos;s commission, the GST on it and what was sent to you.</li>
+          <li>If you add GST details: your legal name, registered address, GSTIN, SAC code, GST rate and invoice prefix, and every invoice, credit note and receipt issued in your name. When we have switched on GST registry checks, the GSTIN you enter is sent to the GST data provider we use, and what the registry holds for it comes back to check your details; we don&apos;t store that answer.</li>
           <li>Your plan and billing status (which plan, when it renews, whether a payment went through). Card and UPI details stay with Razorpay; we never see them.</li>
           <li>The settings you choose: event types, availability, your booking link and time zone, and what you sell (packages, products, recordings, cohorts and paid questions).</li>
           <li>If you add your own AI key (Anthropic or OpenAI) or your own WhatsApp Business number: the key or access token, sealed with AES-256-GCM encryption, and the ids needed to use it.</li>
@@ -61,7 +62,7 @@ export default function PrivacyPage() {
         <ul className={ul}>
           <li>Your name and email address, and your phone number if the host asks for it.</li>
           <li>Your answers to any questions the host adds to the booking form.</li>
-          <li>If you buy something from a host (a paid booking, package, membership, product, recording, cohort place or paid question): what you bought, the amount, and the payment&apos;s status and reference. Card, UPI and bank details stay with Razorpay or Stripe; we never see them. If you ask a question, we keep your question, any files you attach, and the host&apos;s answer.</li>
+          <li>If you buy something from a host (a paid booking, package, membership, product, recording, cohort place or paid question): what you bought, the amount, and the payment&apos;s status and reference. Hourhand also keeps the invoice or receipt the host issues you, with your name and email, and emails it to you. Card, UPI and bank details stay with Razorpay or Stripe; we never see them. If you ask a question, we keep your question, any files you attach, and the host&apos;s answer.</li>
           <li>If you agree to WhatsApp messages: your phone number, when and how you agreed, and when you opted out.</li>
           <li>If you call a host&apos;s phone receptionist: your phone number, the length and outcome of the call, any booking made, and any message you leave with your name. We don&apos;t store call recordings or transcripts; if the host turned recording on, the assistant tells you at the start of the call.</li>
           <li>Your time zone, so times show correctly for you.</li>
@@ -155,6 +156,9 @@ export default function PrivacyPage() {
             <strong>Apple, Google, Mozilla and Microsoft push services</strong>: deliver alerts to the devices a host turns alerts on for. The alert&apos;s content is encrypted, so the push service can&apos;t read it.
           </li>
           <li>
+            <strong>A GST data provider</strong>: only once we switch on GST registry checks, which are off today. It gets the GSTIN a host enters and returns what the GST registry holds for it. We will name the provider here before we switch it on.
+          </li>
+          <li>
             <strong>Calendly</strong> and <strong>Cal.com</strong>: only when a host imports their event types and bookings from there, using the host&apos;s own key. We read from them; we send them nothing.
           </li>
         </ul>
@@ -195,7 +199,7 @@ export default function PrivacyPage() {
         <ul className={ul}>
           <li><strong>A copy of your data.</strong> Open the link in your booking email and choose &ldquo;Ask for a copy&rdquo;. The host is told at once and can send you everything Hourhand holds about you: your bookings, answers, payments, invoices and the consent record.</li>
           <li><strong>Deletion.</strong> From the same link, choose &ldquo;Ask to delete my data&rdquo;. When the host erases you, your name, email, phone, answers, notes and messages are removed from Hourhand for good. Your past bookings stay in the host&apos;s history without your details.</li>
-          <li><strong>What must be kept.</strong> If you paid and the host issued a GST invoice, the invoice is kept for as long as GST law requires (the CGST Act, 2017 asks for 72 months from the due date of the annual return). It keeps its number, date, amounts and your state; your email is removed, and your name is removed too unless the invoice is for ₹50,000 or more.</li>
+          <li><strong>What must be kept.</strong> If you paid and the host issued a GST invoice, the invoice is kept for as long as GST law requires (the CGST Act, 2017 asks for 72 months from the due date of the annual return). It keeps its number, date, amounts and your state; your email is removed, and your name is removed too unless the invoice is for ₹50,000 or more. A plain receipt keeps its number, date and amount, without your name or email.</li>
           <li><strong>Withdrawing consent.</strong> Reply STOP to any WhatsApp message to end them. For anything else you agreed to, ask the host; withdrawing is as easy as agreeing.</li>
           <li><strong>Deadlines.</strong> Your manage page shows the date by which the host must respond. The law allows at most 90 days; we ask hosts to answer far sooner.</li>
         </ul>

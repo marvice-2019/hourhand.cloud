@@ -18,7 +18,7 @@ A cohort is a set of live group sessions on fixed dates, like a four-week progra
 - The session times block those times on your booking page, so nobody can book you then.
 - Once someone has joined, the dates and the session length can't change.
 - You can have up to 20 cohorts.
-- Paid places show in **Earnings** under **Questions, products & cohorts**, and a refund you make shows as a refund. They don't get GST invoices.
+- Paid places show in **Earnings** under **Questions, products & cohorts**, and a refund you make shows as a refund. The guest gets a GST invoice if you've added [GST details](/help/payments/invoices-gst), or a receipt if not.
 
 ## Create a cohort
 1. Open [Cohorts](/dashboard/cohorts) in the dashboard menu.

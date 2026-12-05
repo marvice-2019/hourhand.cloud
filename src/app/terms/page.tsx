@@ -60,8 +60,25 @@ export default function TermsPage() {
           </li>
         </ul>
         <p className={p}>
-          You are the seller of your sessions and products to your guests. You are responsible for your own terms with your guests, for your taxes and invoices, and for following Razorpay&apos;s or Stripe&apos;s terms for your own account.
+          You are the seller of your sessions and products to your guests. You are responsible for your own terms with your guests, for your taxes, and for following Razorpay&apos;s or Stripe&apos;s terms for your own account.
         </p>
+
+        {/* Working draft, review with a lawyer and CA: invoices and receipts issued in the host's name, and the GST registry check. */}
+        <h2 className={h2}>Invoices and receipts to your guests</h2>
+        <ul className={ul}>
+          <li>
+            After each payment in rupees for a booking, package, month of a membership, digital product, recording or cohort place, Hourhand emails your guest a document in your name, with a link to view and print it. Deposits and paid questions get none.
+          </li>
+          <li>
+            If you have added GST details, the document is a GST tax invoice with your GSTIN, and a refund gets a credit note. If you have not, it is a plain receipt with no GST on it, and a refund gets a refund receipt.
+          </li>
+          <li>
+            These invoices and receipts are yours. Hourhand prepares and sends them from the details you enter. You are responsible for your GST details, SAC code and GST rate being right, and for your GST returns. Hourhand&apos;s commission on a product or cohort sale is not shown on your guest&apos;s document.
+          </li>
+          <li>
+            When we have switched on GST registry checks, we check your GSTIN, legal name and state against the GST registry when you save your details, and refuse details the registry contradicts.
+          </li>
+        </ul>
 
         {/* Working draft, review with a lawyer: this section is meant to serve as the fiduciary-processor contract (DPDP Act 2023, s.8(2)). */}
         <h2 className={h2}>Your clients&apos; data</h2>
