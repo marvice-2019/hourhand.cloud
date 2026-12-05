@@ -3,7 +3,9 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { authEnabled, getAuth } from "./auth";
+import { cancelRenewalBeforeClose } from "@/lib/billing/account";
 import { store } from "@/lib/data";
+import { getPool } from "@/lib/data/pg-store";
 import { DELETE_ACCOUNT_MESSAGES } from "./delete-account-messages";
 import { isPhonePlaceholderEmail, normalizePhone } from "./phone";
 import { requireUser } from "./session";
@@ -17,7 +19,8 @@ export type DeleteAccountState = { error?: string };
 
 /**
  * Closes the signed-in host's account after they type their email to confirm. Their links stop working at once,
- * upcoming bookings are cancelled, every session ends, and the data is purged 30 days later.
+ * upcoming bookings are cancelled, a paid plan stops renewing (nothing is refunded), every session ends, and the data
+ * is purged 30 days later.
  */
 export async function deleteMyAccount(_prev: DeleteAccountState, form: FormData): Promise<DeleteAccountState> {
   const user = await requireUser();
@@ -27,6 +30,9 @@ export async function deleteMyAccount(_prev: DeleteAccountState, form: FormData)
     // A phone sign-up's email is a placeholder made from the number's digits: they confirm with the number instead.
     if (normalizePhone(typed) !== `+${user.email.split("@")[0]}`) return { error: DELETE_ACCOUNT_MESSAGES.phone };
   } else if (typed !== user.email.toLowerCase()) return { error: DELETE_ACCOUNT_MESSAGES.email };
+  // A paid plan stops renewing first, so the closed account is never charged again. Nothing is refunded.
+  const plan = await cancelRenewalBeforeClose(getPool(process.env.DATABASE_URL as string), user.id);
+  if (plan === "failed") return { error: DELETE_ACCOUNT_MESSAGES.plan };
   await store.deleteAccount(user.id);
   redirect("/sign-in?closed=1");
 }

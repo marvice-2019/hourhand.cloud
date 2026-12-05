@@ -1,0 +1,47 @@
+// deleteMyAccount stops a paid plan renewing before it closes the account, and keeps the account open when that
+// fails. Runs the real server action, with Next's request APIs, the session, billing and the store stubbed.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const HOST = { id: "11111111-1111-4111-8111-111111111111", email: "host@example.com", name: "Host", slug: "host", timezone: "Asia/Kolkata", timeFormat: "12h", locale: "en" };
+const state = { plan: "cancelled" as "cancelled" | "nothing" | "failed" };
+const calls: string[] = [];
+
+vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
+vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`REDIRECT ${to}`); } }));
+vi.mock("@/lib/auth/auth", () => ({ authEnabled: () => true, getAuth: () => ({ api: {} }) }));
+vi.mock("@/lib/auth/session", () => ({ requireUser: async () => HOST }));
+vi.mock("@/lib/data/pg-store", () => ({ getPool: () => ({}) }));
+vi.mock("@/lib/billing/account", () => ({
+  cancelRenewalBeforeClose: async (_pool: unknown, userId: string) => { calls.push(`cancelRenewal:${userId}`); return state.plan; },
+}));
+vi.mock("@/lib/data", () => ({ store: { deleteAccount: async (userId: string) => { calls.push(`deleteAccount:${userId}`); } } }));
+
+const form = (email: string) => { const f = new FormData(); f.set("confirm-email", email); return f; };
+
+describe("deleting an account with a paid plan", () => {
+  beforeEach(() => { calls.length = 0; });
+
+  it("cancels the plan's renewal, then closes the account", async () => {
+    const { deleteMyAccount } = await import("./actions");
+    for (const plan of ["cancelled", "nothing"] as const) {
+      calls.length = 0;
+      state.plan = plan;
+      await expect(deleteMyAccount({}, form(HOST.email))).rejects.toThrow("REDIRECT /sign-in?closed=1");
+      expect(calls).toEqual([`cancelRenewal:${HOST.id}`, `deleteAccount:${HOST.id}`]);
+    }
+  });
+
+  it("keeps the account open when the renewal can't be cancelled", async () => {
+    state.plan = "failed";
+    const { deleteMyAccount } = await import("./actions");
+    const { DELETE_ACCOUNT_MESSAGES } = await import("./delete-account-messages");
+    expect(await deleteMyAccount({}, form(HOST.email))).toEqual({ error: DELETE_ACCOUNT_MESSAGES.plan });
+    expect(calls).toEqual([`cancelRenewal:${HOST.id}`]);
+  });
+
+  it("touches no plan when the confirmation doesn't match", async () => {
+    const { deleteMyAccount } = await import("./actions");
+    expect(await deleteMyAccount({}, form("someone@else.com"))).toHaveProperty("error");
+    expect(calls).toEqual([]);
+  });
+});
