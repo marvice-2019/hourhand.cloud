@@ -7,10 +7,12 @@ import { migrate } from "../../../scripts/migrate";
 import { seed } from "../../../scripts/seed";
 import { createPgStore } from "../data/pg-store";
 import type { User } from "../data/types";
+import { monthlyEarnings, monthOf } from "../earnings";
 import { renderCohortMail } from "../mail/templates";
 import { keyPairAuth, type HostRazorpayAuth } from "../payments/host-razorpay";
 import { razorpayOrders } from "../payments/razorpay-orders";
 import { profileOfferings } from "../profile-offerings";
+import { businessReport } from "../reports/report";
 import {
   CohortFullError, confirmEnrolment, enrolmentByToken, listEnrolments, publicCohort, publicCohorts, refundEnrolment, runCohortJobs,
   saveCohort, startEnrolment, type CohortInput,
@@ -247,6 +249,17 @@ describe.skipIf(!BASE)("cohorts (Postgres)", () => {
     expect(await runCohortJobs(jobDeps, new Date(t0.getTime() + 50 * MIN))).toMatchObject({ refunded: 1, errors: 0 });
     expect(fake.state.refunds.map((r) => r.payment)).toEqual(["pay_c2", "pay_c1"]);
     expect((await notes("cohort_refund_guest")).map((r) => r.recipient).sort()).toEqual(["late@example.in", "ravi@example.in"]);
+  });
+
+  it("counts paid places and the host's refunds in earnings, and leaves out a payment refunded because the cohort was full", async () => {
+    const now = new Date();
+    const period = { kind: "custom" as const, from: new Date(now.getTime() - DAY), to: new Date(now.getTime() + 3 * DAY), first: "", last: "", timezone: "Asia/Kolkata", clamped: false };
+    const r = (await businessReport(pool, priya.id, period, now))!;
+    // Ravi's ₹499 place, later refunded by the host; the late payer's refund (cohort full) is neither a sale nor a refund.
+    expect(r.currencies[0]).toMatchObject({ currency: "INR", cohortsMinor: 49_900, refundsMinor: 49_900 });
+    expect(r.byEventType.find((l) => l.eventName === "Paid sprint")).toMatchObject({ otherMinor: 0 });
+    const { rows: [{ paid_at: paidAt }] } = await pool.query("select paid_at from cohort_enrolments where guest_email = 'ravi@example.in'");
+    expect(await monthlyEarnings(pool, priya.id, monthOf(paidAt), now)).toMatchObject({ otherSalesMinor: 49_900 });
   });
 
   it("fails a checkout never paid after a day", async () => {

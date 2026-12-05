@@ -63,6 +63,7 @@ export default async function EarningsPage({ searchParams }: { searchParams: Pro
       ...(c.membershipsMinor !== 0 ? [tile(t("earnings.memberships"), m(c.membershipsMinor))] : []),
       ...(c.questionsMinor !== 0 ? [tile(t("earnings.questions"), m(c.questionsMinor))] : []),
       ...(c.productsMinor !== 0 ? [tile(t("earnings.products"), m(c.productsMinor))] : []),
+      ...(c.cohortsMinor !== 0 ? [tile(t("earnings.cohorts"), m(c.cohortsMinor))] : []),
       tile(t("earnings.forfeited"), m(c.depositsKeptMinor), t("earnings.forfeitedHint")),
       tile(t("earnings.netIncome"), m(c.netIncomeMinor), t("earnings.netIncomeHint")),
       ...(c.currency === "INR" && r ? [tile(t("earnings.gst"), m(r.gst.outputTaxMinor), t("earnings.gstHint"))] : []),
