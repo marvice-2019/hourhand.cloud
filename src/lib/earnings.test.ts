@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrate } from "../../scripts/migrate";
 import { earningsCsv, monthOf, monthRange, monthlyEarnings, queueMonthlyReports } from "./earnings";
 import { processDueNotifications } from "./jobs/worker";
+import { moneyEntries } from "./reports/ledger";
 import type { Mail } from "./mail/mailer";
 
 const BASE = process.env.TEST_DATABASE_URL;
@@ -135,6 +136,24 @@ describe.skipIf(!BASE)("monthly earnings (Postgres)", () => {
     expect(mine.subject).toBe("Your October 2026 on Hourhand: ₹5,900");
     expect(mine.text).toContain("Also received in USD: $99");
     expect(mine.text).toContain("https://hourhand.test/dashboard/earnings?month=2026-10");
+  });
+
+  it("counts a deposit kept after a guest cancelled inside the no-refund window as kept, on the session's date", async () => {
+    // Its own host, so the month above stays as it is.
+    const late = (await pool.query("insert into users (email, name, slug) values ('late-cancel@example.com', 'Late Host', 'late-cancel') returning id")).rows[0].id;
+    const et = (await pool.query("insert into event_types (user_id, name, slug, duration_minutes) values ($1, 'Intro', 'intro', 60) returning id", [late])).rows[0].id;
+    const start = oct(16);
+    const { rows: [b] } = await pool.query(
+      `insert into bookings (event_type_id, host_id, start_at, end_at, buffered_start, buffered_end, status, idempotency_key, cancelled_at, cancelled_by, refund_withheld)
+       values ($1, $2, $3, $4, $3, $4, 'cancelled', 'earn-late-1', $5, 'guest', true) returning id`,
+      [et, late, start, new Date(start.getTime() + 3_600_000), new Date(start.getTime() - 3_600_000)]);
+    await pool.query("insert into invitees (booking_id, host_id, name, email, timezone) values ($1, $2, 'G', 'late@example.in', 'Asia/Kolkata')", [b.id, late]);
+    await pool.query(
+      `insert into payments (booking_id, host_id, provider, amount_minor, currency, status, kind, paid_at, provider_order_id)
+       values ($1, $2, 'razorpay', 20000, 'INR', 'paid', 'deposit', $3, 'order_e_late')`, [b.id, late, oct(2)]);
+    expect((await monthlyEarnings(pool, late, "2026-10", now))!).toMatchObject({ depositsKeptMinor: 20_000, depositsHeldMinor: 0 });
+    const deposits = (await moneyEntries(pool, late, new Date("2026-09-30T18:30:00Z"), new Date("2026-10-31T18:30:00Z"))).filter((m) => m.source === "deposit");
+    expect(deposits.map((m) => [m.type, m.amountMinor, m.at.toISOString()])).toEqual([["deposit_kept", 20_000, start.toISOString()]]);
   });
 
   it("counts only the host's own money", async () => {

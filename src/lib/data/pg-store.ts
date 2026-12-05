@@ -744,10 +744,13 @@ export function createPgStore(pool: pg.Pool, opts: { noteKey?: () => Buffer } = 
           // A paid booking is refunded in full, a week of a paid series by its share (the guest cancel cutoff is enforced
           // before this); the job runner does the refund. A guest who cancels inside the event type's no-refund window
           // gets nothing back for each booking that starts inside it; a host's cancel always refunds.
-          const refunded = [{ id: bookingId, start_at: hit.start_at as Date }, ...later]
-            .filter((b) => by !== "guest" || refundAllowed(b.start_at, hit.cancelled_at as Date, hit.refund_cutoff_minutes as number | null))
-            .map((b) => b.id);
-          await queueRefunds(client, refunded, new Date());
+          // The decision is stored on each booking left out (refund_withheld), so the cancellation emails and the money
+          // reports read what happened here, not the event type's setting when they run.
+          const all = [{ id: bookingId, start_at: hit.start_at as Date }, ...later];
+          const allowed = (b: { start_at: Date }) => by !== "guest" || refundAllowed(b.start_at, hit.cancelled_at as Date, hit.refund_cutoff_minutes as number | null);
+          const withheld = all.filter((b) => !allowed(b)).map((b) => b.id);
+          if (withheld.length) await client.query("update bookings set refund_withheld = true where id = any($1::uuid[])", [withheld]);
+          await queueRefunds(client, all.filter(allowed).map((b) => b.id), new Date());
         }
         return Boolean(rowCount);
       });

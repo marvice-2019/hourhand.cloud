@@ -372,6 +372,28 @@ describe.skipIf(!BASE)("email queue (TEST_DATABASE_URL)", () => {
       }
     });
 
+    it("the cancellation emails follow what was decided at the cancel, even if the host changes the window before they go", async () => {
+      const b = await book();
+      await pool.query(
+        `insert into payments (booking_id, host_id, provider, provider_order_id, provider_payment_id, amount_minor, currency, status, kind, sessions, paid_at)
+         values ($1, $2, 'razorpay', $3, $4, 50000, 'INR', 'paid', 'payment', 1, now())`, [b.id, priya.id, `order_${b.id}`, `pay_${b.id}`]);
+      await processDueNotifications(pool, fakeMailer().mailer, { baseUrl });
+      await pool.query("update event_types set refund_cutoff_minutes = $2 where id = $1", [coaching.id, Math.ceil((b.startAt.getTime() - Date.now()) / MIN) + 60]);
+      try {
+        await store.cancelBooking(priya.id, b.id, "guest");
+        expect((await pool.query("select refund_withheld from bookings where id = $1", [b.id])).rows[0].refund_withheld).toBe(true);
+        // The host switches the window off before the emails are sent: no refund was made, and the emails still say so.
+        await pool.query("update event_types set refund_cutoff_minutes = null where id = $1", [coaching.id]);
+        const mails = await cancelMails();
+        expect(mails).toHaveLength(2);
+        for (const m of mails) expect(m.text).not.toContain("is being refunded");
+        expect(mails.find((m) => m.to === guest.email)!.text).toContain("No refund: you cancelled within");
+        expect(mails.find((m) => m.to !== guest.email)!.text).toContain("No refund was made: the guest cancelled inside your no-refund window.");
+      } finally {
+        await pool.query("update event_types set refund_cutoff_minutes = null where id = $1", [coaching.id]);
+      }
+    });
+
     it("closing an account emails each week once, each naming only its own share", async () => {
       const { rows: [host] } = await pool.query(
         "insert into users (email, name, slug) values ('closing-series@example.com', 'Dev Rao', 'closing-series') returning id");

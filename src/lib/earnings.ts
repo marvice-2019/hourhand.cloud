@@ -73,9 +73,9 @@ export async function monthlyEarnings(db: Db, hostId: string, month: string, now
                 where p.host_id = $1 and p.currency = $4 and p.kind = 'payment' and r.refunded_at >= $2 and r.refunded_at < $3) x`, args),
     db.query(`select coalesce(sum(price_minor), 0)::bigint as total from package_purchases where host_id = $1 and currency = $4 and status = 'paid' and paid_at >= $2 and paid_at < $3`, args),
     db.query(`select coalesce(sum(p.amount_minor), 0)::bigint as total from payments p join bookings b on b.id = p.booking_id join invitees i on i.booking_id = b.id
-              where p.host_id = $1 and p.currency = $4 and p.kind = 'deposit' and p.status = 'paid' and i.no_show_at is not null and b.start_at >= $2 and b.start_at < $3`, args),
+              where p.host_id = $1 and p.currency = $4 and p.kind = 'deposit' and p.status = 'paid' and (i.no_show_at is not null or b.refund_withheld) and b.start_at >= $2 and b.start_at < $3`, args),
     db.query(`select coalesce(sum(p.amount_minor), 0)::bigint as total from payments p join bookings b on b.id = p.booking_id join invitees i on i.booking_id = b.id
-              where p.host_id = $1 and p.currency = $4 and p.kind = 'deposit' and p.status = 'paid' and i.no_show_at is null and p.paid_at >= $2 and p.paid_at < $3`, args),
+              where p.host_id = $1 and p.currency = $4 and p.kind = 'deposit' and p.status = 'paid' and i.no_show_at is null and not b.refund_withheld and p.paid_at >= $2 and p.paid_at < $3`, args),
     db.query(`select coalesce(sum(case when kind = 'credit_note' then -1 else 1 end * (cgst_minor + sgst_minor + igst_minor)), 0)::bigint as total
               from invoices where host_id = $1 and issued_at >= $2 and issued_at < $3 and $4 = 'INR'`, args),
     db.query(`select count(*) filter (where b.status = 'confirmed' and b.start_at <= $4 and i.no_show_at is null)::int as held,
@@ -98,7 +98,7 @@ export async function monthlyEarnings(db: Db, hostId: string, month: string, now
                   where p.host_id = $1 and p.kind = 'payment' and r.refunded_at >= $2 and r.refunded_at < $3
                 union all select currency, price_minor from package_purchases where host_id = $1 and status = 'paid' and paid_at >= $2 and paid_at < $3
                 union all select p.currency, p.amount_minor from payments p join bookings b on b.id = p.booking_id join invitees i on i.booking_id = b.id
-                  where p.host_id = $1 and p.kind = 'deposit' and p.status = 'paid' and i.no_show_at is not null and b.start_at >= $2 and b.start_at < $3
+                  where p.host_id = $1 and p.kind = 'deposit' and p.status = 'paid' and (i.no_show_at is not null or b.refund_withheld) and b.start_at >= $2 and b.start_at < $3
               ) m where upper(currency) <> upper($4) group by currency order by currency`, args),
     // Razorpay's real fees on rupee money captured this month (refunded or not: a refund doesn't give the fee back), and
     // the income whose fee isn't known yet, which is all that gets estimated.
@@ -112,7 +112,7 @@ export async function monthlyEarnings(db: Db, hostId: string, month: string, now
                 union all select 0, price_minor from package_purchases
                   where host_id = $1 and currency = $4 and fee_minor is null and status = 'paid' and paid_at >= $2 and paid_at < $3
                 union all select 0, p.amount_minor from payments p join bookings b on b.id = p.booking_id join invitees i on i.booking_id = b.id
-                  where p.host_id = $1 and p.currency = $4 and p.kind = 'deposit' and p.fee_minor is null and p.status = 'paid' and i.no_show_at is not null
+                  where p.host_id = $1 and p.currency = $4 and p.kind = 'deposit' and p.fee_minor is null and p.status = 'paid' and (i.no_show_at is not null or b.refund_withheld)
                     and b.start_at >= $2 and b.start_at < $3
               ) f`, args),
     // Paid questions and digital products (rupees only): sales by payment date, refunds by the date they were made.

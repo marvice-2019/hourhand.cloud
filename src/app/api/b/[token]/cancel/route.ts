@@ -11,13 +11,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!rateLimiter.take(`cancel:${clientIp(request.headers)}`, { max: 30, windowMs: 3_600_000 })) {
     return NextResponse.json({ error: "too_many_requests" }, { status: 429 });
   }
-  let input: { reason?: unknown; laterWeeks?: unknown } = {};
+  let input: { reason?: unknown; laterWeeks?: unknown; refundShown?: unknown } = {};
   try {
     const text = await request.text();
     if (text) input = JSON.parse(text);
   } catch {
     return NextResponse.json({ error: "invalid_request", fields: { body: "Send a JSON body." } }, { status: 400 });
   }
-  const { status, body } = await handleCancel(store, token, input?.reason, new Date(), { laterWeeks: input?.laterWeeks === true });
+  const { status, body } = await handleCancel(store, token, input?.reason, new Date(), { laterWeeks: input?.laterWeeks === true, refundShown: input?.refundShown === true });
   return NextResponse.json(body, { status });
 }

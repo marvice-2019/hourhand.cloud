@@ -77,6 +77,20 @@ describe("booking emails", () => {
     expect(renderBookingMail("cancelled_host", late).text).not.toContain("being refunded");
   });
 
+  it("a paid booking cancelled inside the no-refund window says no refund was made, to each side", () => {
+    const late = { ...ctx, paidMinor: 49900, cancelReason: null, cancelledBy: "guest" as const, lateCancel: true, lateCancelWindowMinutes: 120 };
+    expect(renderBookingMail("cancelled_guest", late).text).toContain("No refund: you cancelled within 120 min of the start.");
+    expect(renderBookingMail("cancelled_host", late).text).toContain("No refund was made: the guest cancelled inside your no-refund window.");
+    expect(renderBookingMail("cancelled_guest", { ...late, locale: "ta" }).text).toContain("ரீஃபண்ட் இல்லை");
+    // Every week of a paid series cancelled inside it: nothing refunded, so the same lines.
+    const weeks = { ...late, paidMinor: null, seriesUnitMinor: 50000, refundMinor: 0 };
+    expect(renderBookingMail("cancelled_guest", weeks).text).toContain("No refund: you cancelled within 120 min");
+    expect(renderBookingMail("cancelled_host", weeks).text).toContain("No refund was made");
+    // A free booking has no refund to speak of, and a partly refunded series names only what was refunded.
+    expect(renderBookingMail("cancelled_guest", { ...late, paidMinor: null }).text).not.toContain("No refund");
+    expect(renderBookingMail("cancelled_guest", { ...weeks, refundMinor: 50000 }).text).not.toContain("No refund");
+  });
+
   it("a cancelled week of a paid series names its own refund, not the whole series' payment", () => {
     // As the worker builds it: the refund line carries the amount, with no series-total "Paid" row.
     const week = { ...ctx, paidMinor: null, seriesUnitMinor: 50000, refundMinor: 50000, cancelReason: null };

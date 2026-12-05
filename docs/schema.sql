@@ -259,6 +259,7 @@ create table bookings (
   cancelled_at timestamptz,
   cancelled_by text check (cancelled_by in ('host','guest','system')),
   cancel_reason text,
+  refund_withheld boolean not null default false, -- a guest cancelled inside the no-refund window: nothing was refunded
   rescheduled_from_id uuid references bookings(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),

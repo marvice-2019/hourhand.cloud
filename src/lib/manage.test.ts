@@ -48,6 +48,35 @@ describe("handleCancel", () => {
     expect(early.status).toBe(200);
   });
 
+  it("doesn't cancel when the no-refund window started after the screen showed a refund, until the guest confirms", async () => {
+    const base = fresh();
+    const booking = (await base.getBookingByManageToken("tok_bkg_1"))!;
+    // The same store, with the booking's event type set to a 10-hour no-refund window.
+    const store: DataStore = { ...base, getEventType: async (hostId, id) => {
+      const e = await base.getEventType(hostId, id);
+      return e && { ...e, refundCutoffMinutes: 600 };
+    } };
+    const at = (minutesBefore: number) => new Date(booking.startAt.getTime() - minutesBefore * MIN);
+    expect((await store.getEventType(booking.hostId, booking.eventTypeId))!.cancelCutoffMinutes).toBeLessThan(500);
+    // The screen showed a refund; by the time the guest pressed Cancel the window had started.
+    expect(await handleCancel(store, "tok_bkg_1", undefined, at(500), { refundShown: true })).toEqual({ status: 409, body: { error: "refund_window_started" } });
+    expect((await store.getBookingByManageToken("tok_bkg_1"))!.status).toBe("confirmed");
+    // Confirming (the screen no longer shows a refund) cancels.
+    expect(await handleCancel(store, "tok_bkg_1", undefined, at(500), { refundShown: false })).toEqual({ status: 200, body: { status: "cancelled" } });
+    expect((await store.getBookingByManageToken("tok_bkg_1"))!.status).toBe("cancelled");
+  });
+
+  it("cancels at once when the refund shown still holds", async () => {
+    const base = fresh();
+    const booking = (await base.getBookingByManageToken("tok_bkg_1"))!;
+    const store: DataStore = { ...base, getEventType: async (hostId, id) => {
+      const e = await base.getEventType(hostId, id);
+      return e && { ...e, refundCutoffMinutes: 600 };
+    } };
+    const res = await handleCancel(store, "tok_bkg_1", undefined, new Date(booking.startAt.getTime() - 700 * MIN), { refundShown: true });
+    expect(res).toEqual({ status: 200, body: { status: "cancelled" } });
+  });
+
   it("is idempotent: cancelling twice still returns cancelled", async () => {
     const store = fresh();
     await handleCancel(store, "tok_bkg_1", "First reason", now);
