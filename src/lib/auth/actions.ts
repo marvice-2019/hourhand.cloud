@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { authEnabled, getAuth } from "./auth";
 import { cancelRenewalBeforeClose } from "@/lib/billing/account";
+import { cancelAddonRenewalsBeforeClose } from "@/lib/billing/addons";
 import { store } from "@/lib/data";
 import { getPool } from "@/lib/data/pg-store";
 import { DELETE_ACCOUNT_MESSAGES } from "./delete-account-messages";
@@ -31,8 +32,11 @@ export async function deleteMyAccount(_prev: DeleteAccountState, form: FormData)
     if (normalizePhone(typed) !== `+${user.email.split("@")[0]}`) return { error: DELETE_ACCOUNT_MESSAGES.phone };
   } else if (typed !== user.email.toLowerCase()) return { error: DELETE_ACCOUNT_MESSAGES.email };
   // A paid plan stops renewing first, so the closed account is never charged again. Nothing is refunded.
-  const plan = await cancelRenewalBeforeClose(getPool(process.env.DATABASE_URL as string), user.id);
+  // Add-ons (custom domain, voice) are subscriptions of their own and stop the same way.
+  const pool = getPool(process.env.DATABASE_URL as string);
+  const plan = await cancelRenewalBeforeClose(pool, user.id);
   if (plan === "failed") return { error: DELETE_ACCOUNT_MESSAGES.plan };
+  if (await cancelAddonRenewalsBeforeClose(pool, user.id) === "failed") return { error: DELETE_ACCOUNT_MESSAGES.plan };
   await store.deleteAccount(user.id);
   redirect("/sign-in?closed=1");
 }

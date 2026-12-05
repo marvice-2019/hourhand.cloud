@@ -82,6 +82,26 @@ export async function cancelAddon(pool: pg.Pool, userId: string, addon: Addon, e
   }
 }
 
+/**
+ * Stops every add-on renewing before the host closes their account, like the plan (cancelRenewalBeforeClose in
+ * account.ts). "failed" when a provider refused or isn't set up, so the account stays open; nothing is refunded.
+ */
+export async function cancelAddonRenewalsBeforeClose(pool: pg.Pool, userId: string, env: Env = process.env): Promise<"cancelled" | "nothing" | "failed"> {
+  let result: "cancelled" | "nothing" = "nothing";
+  for (const addon of Object.keys(ADDON_PAGES) as Addon[]) {
+    const s = await getAddon(pool, userId, addon);
+    if (!s || s.status === "cancelled" || s.cancelAtPeriodEnd) continue;
+    try {
+      await cancelAddon(pool, userId, addon, env);
+      result = "cancelled";
+    } catch (error) {
+      if (!(error instanceof BillingActionError)) throw error;
+      if (error.code !== "no_subscription") return "failed";
+    }
+  }
+  return result;
+}
+
 function providerError(error: unknown): BillingActionError {
   if (error instanceof BillingActionError) return error;
   console.error("[billing] add-on provider call failed", error);
