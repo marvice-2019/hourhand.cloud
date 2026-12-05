@@ -5,8 +5,9 @@ import { buttonClasses } from "@/components/ui/Button";
 import { focusRing } from "@/components/ui/focus";
 import { HELP_CATEGORIES, type HelpIcon } from "@/lib/help/categories";
 
-/** The address the public site already gives for support (site footer and schema.org data). */
-export const SUPPORT_EMAIL = "support@hourhand.cloud";
+import { SUPPORT_EMAIL } from "@/lib/support";
+
+export { SUPPORT_EMAIL };
 
 const PATHS: Record<HelpIcon, ReactNode> = {
   rocket: <path d="M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2M15 9l-6 6M9 11l-4-1 3-4h5M13 15l1 4 4-3v-5M14 4c3-1 6-1 6-1s0 3-1 6l-7 7-5-5z" />,

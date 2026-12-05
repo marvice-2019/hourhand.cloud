@@ -19,7 +19,7 @@ import { HostI18nProvider } from "@/components/HostI18nProvider";
 import { getHostI18n } from "@/lib/i18n/host/server";
 import { pendingPracticeInvite } from "@/lib/clinic/practices";
 import { reviewStatusOf } from "@/lib/admin/review";
-import { SUPPORT_EMAIL } from "@/components/help/HelpShell";
+import { SUPPORT_EMAIL } from "@/lib/support";
 
 /** Where a host whose account isn't approved writes: the support address the help centre and the site give. */
 const REVIEW_CONTACT = SUPPORT_EMAIL;
