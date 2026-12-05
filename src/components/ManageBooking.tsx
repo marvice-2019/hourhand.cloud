@@ -25,8 +25,11 @@ interface Props {
   cancelPolicy?: string | null;
   /** A seat in a group class: it can be cancelled but not moved. */
   groupSeat?: boolean;
-  /** What cancelling refunds, as shown: this booking alone, and with its later weeks. Null when nothing comes back. */
-  refund?: { thisOnly: string | null; withLater: string | null } | null;
+  /**
+   * What cancelling refunds, as shown: this booking alone, and with its later weeks. `late`: it's inside the no-refund
+   * window, so this booking itself gets nothing back. Null when nothing was paid.
+   */
+  refund?: { thisOnly: string | null; withLater: string | null; late?: boolean } | null;
 }
 
 function When({ slot, tz, locale }: { slot: string; tz: string; locale: Locale }) {
@@ -116,7 +119,10 @@ function Cancel({ token, hostName, laterWeeks, locale, policy, refund }: { token
   const router = useRouter();
   // The refund shown follows the "also cancel later weeks" box, so the guest sees what they'll get back before confirming.
   const [withLater, setWithLater] = useState(false);
-  const refundShown = refund ? (withLater ? refund.withLater : refund.thisOnly) : null;
+  // Set when the no-refund window started after this screen loaded: the refund it showed is gone, and the next submit
+  // cancels knowing nothing comes back for this booking.
+  const [windowStarted, setWindowStarted] = useState(false);
+  const refundShown = refund && !windowStarted ? (withLater ? refund.withLater : refund.thisOnly) : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -128,7 +134,7 @@ function Cancel({ token, hostName, laterWeeks, locale, policy, refund }: { token
     setBusy(true); setError(null);
     try {
       const res = await fetch(`/api/b/${encodeURIComponent(token)}/cancel`, {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason, laterWeeks: alsoLater }),
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason, laterWeeks: alsoLater, refundShown: Boolean(refundShown && !refund?.late) }),
       });
       const body = await res.json();
       if (res.ok) {
@@ -136,6 +142,7 @@ function Cancel({ token, hostName, laterWeeks, locale, policy, refund }: { token
         return;
       }
       if (body.error === "past_cutoff") setError(t(locale, "pastCutoff", { host: hostName }));
+      else if (body.error === "refund_window_started") { setWindowStarted(true); setError(t(locale, "refundWindowStarted")); }
       else if (res.status === 400) setError(t(locale, "checkReason"));
       else setError(t(locale, "cancelFailed"));
     } catch {
@@ -162,7 +169,8 @@ function Cancel({ token, hostName, laterWeeks, locale, policy, refund }: { token
             <span>{laterWeeks === 1 ? t(locale, "alsoCancelNext") : t(locale, "alsoCancelLater", { n: laterWeeks })}</span>
           </label>
         )}
-        {refundShown && <p className="rounded-md bg-surface p-3 text-text" aria-live="polite">{t(locale, "cancelRefund", { amount: refundShown })}</p>}
+        {refund?.late && <p className="rounded-md bg-surface p-3 text-text">{t(locale, "cancelNoRefund")}</p>}
+        {refundShown && <p className="rounded-md bg-surface p-3 text-text" aria-live="polite">{t(locale, refund?.late ? "cancelRefundLater" : "cancelRefund", { amount: refundShown })}</p>}
         {error && <p className="text-danger" role="alert">{error}</p>}
         <Button type="submit" variant="danger" loading={busy}>{t(locale, busy ? "cancelling" : "cancelBooking")}</Button>
       </form>

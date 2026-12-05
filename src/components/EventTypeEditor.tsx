@@ -344,6 +344,7 @@ export function EventTypeEditor({ id, userSlug, bookingHost = "hourhand.cloud", 
         {numberField("dailyLimit", t("eventTypes.dailyLimit"), t("eventTypes.unitBookings"), t("eventTypes.dailyLimitHint"))}
         {numberField("weeklyLimit", t("eventTypes.weeklyLimit"), t("eventTypes.unitBookings"), t("eventTypes.weeklyLimitHint"))}
         {numberField("cancelCutoffMinutes", t("eventTypes.cancelCutoff"), t("eventTypes.unitMinutesBefore"), t("eventTypes.cancelCutoffHint"))}
+        {numberField("refundCutoffMinutes", t("eventTypes.refundCutoff"), t("eventTypes.unitMinutesBefore"), t("eventTypes.refundCutoffHint"))}
         <div>
           <Label htmlFor="f-cancelPolicy">{t("eventTypes.cancelPolicy")}</Label>
           <textarea

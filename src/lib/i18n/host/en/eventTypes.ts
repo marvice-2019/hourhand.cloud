@@ -98,6 +98,8 @@ export const eventTypes = {
   "eventTypes.weeklyLimitHint": "Monday to Sunday. Leave blank for no limit.",
   "eventTypes.cancelCutoff": "Online cancelling closes",
   "eventTypes.cancelCutoffHint": "Guests can't cancel or reschedule online after this. 0 means any time before the start.",
+  "eventTypes.refundCutoff": "No refund within",
+  "eventTypes.refundCutoffHint": "Guests who cancel later than this get no refund. 0 means always refunded in full. Your own cancels always refund in full.",
   "eventTypes.cancelPolicy": "Cancellation policy",
   "eventTypes.cancelPolicyPlaceholder": "Free to cancel up to 24 hours before. Later cancellations aren't refunded.",
   "eventTypes.cancelPolicyHint": "Optional. Guests see it before they book and next to Cancel.",

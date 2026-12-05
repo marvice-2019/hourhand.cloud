@@ -1,14 +1,19 @@
 import { freeSlots, slotTaken, type HandlerResult } from "./booking";
 import { bookedMinutes, withDuration } from "./durations";
 import { isNamedError, type BookingWithInvitee, type DataStore } from "./data/types";
+import { refundAllowed } from "./payments/series";
 
 const MIN = 60_000;
 const MAX_REASON = 500;
 
 const notFound: HandlerResult = { status: 404, body: { error: "not_found" } };
 
-/** POST /api/b/[token]/cancel. Cancelling an already-cancelled booking succeeds again. */
-export async function handleCancel(store: DataStore, token: string, reason: unknown, now: Date, opts: { laterWeeks?: boolean } = {}): Promise<HandlerResult> {
+/**
+ * POST /api/b/[token]/cancel. Cancelling an already-cancelled booking succeeds again. `refundShown`: the guest's cancel screen showed this booking being refunded. The screen
+ * judged the no-refund window when it loaded; if the window has started since, nothing is cancelled and the guest is
+ * told (refund_window_started), so they can confirm knowing nothing comes back (a second submit without refundShown).
+ */
+export async function handleCancel(store: DataStore, token: string, reason: unknown, now: Date, opts: { laterWeeks?: boolean; refundShown?: boolean } = {}): Promise<HandlerResult> {
   const booking = await store.getBookingByManageToken(token);
   if (!booking) return notFound;
   if (booking.status === "cancelled") return { status: 200, body: { status: "cancelled" } };
@@ -24,6 +29,9 @@ export async function handleCancel(store: DataStore, token: string, reason: unkn
   const eventType = await store.getEventType(booking.hostId, booking.eventTypeId);
   const cutoffMs = (eventType?.cancelCutoffMinutes ?? 0) * MIN;
   if (booking.startAt.getTime() - now.getTime() < cutoffMs) return { status: 409, body: { error: "past_cutoff" } };
+  if (opts.refundShown === true && !refundAllowed(booking.startAt, now, eventType?.refundCutoffMinutes ?? null)) {
+    return { status: 409, body: { error: "refund_window_started" } };
+  }
 
   await store.cancelBooking(booking.hostId, booking.id, "guest", text || undefined, { laterWeeks: opts.laterWeeks === true && booking.seriesId !== null });
   return { status: 200, body: { status: "cancelled" } };

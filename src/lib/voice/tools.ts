@@ -140,6 +140,8 @@ async function getServices(c: Ctx): Promise<HandlerResult> {
         description: e.description?.slice(0, 300) ?? null, group_class: e.kind === "group",
         where: [...new Set(places.map((p) => GUEST_LOCATION_LABELS[p.kind]))],
         cancellation_policy: e.cancelPolicy, cancel_online_until_minutes_before: e.cancelCutoffMinutes,
+        // A guest who cancels later than this gets no refund for that booking; 0 = always refunded in full.
+        no_refund_within_minutes_before: e.refundCutoffMinutes ?? 0,
       })),
     },
   };

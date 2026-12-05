@@ -16,7 +16,7 @@ import { hashLinkToken, newLinkToken } from "../links";
 import { checkOneOff, oneOffSlug } from "./one-off";
 import { queueWaitlistFor } from "../waitlist";
 import { classKeyOf, localDay, weekOf } from "../slots";
-import { queueRefunds } from "../payments/series";
+import { queueRefunds, refundAllowed } from "../payments/series";
 import { hostDisplayName } from "../display-name";
 import { DECLINED_REASON, LAPSED_REASON } from "../approval";
 import { copyName, copySlug } from "../event-types";
@@ -53,12 +53,13 @@ const USER = "id, email, coalesce(name, '') as name, slug, timezone, time_format
 const toUser = (r: Row): User => ({ id: r.id as string, email: r.email as string, name: hostDisplayName(r.name as string | null, r.email as string), slug: r.slug as string, timezone: r.timezone as string, timeFormat: r.time_format as User["timeFormat"], locale: r.locale as string, hostLocale: (r.host_locale as string | null) ?? "en" });
 
 const EVENT = `id, user_id, schedule_id, name, slug, description, duration_minutes, min_notice_minutes, booking_window_days, start_increment_minutes,
-  buffer_before_minutes, buffer_after_minutes, daily_limit, cancel_cutoff_minutes, price_minor, currency, hidden, active, position, kind, max_repeats, deposit_minor, redirect_url, weekly_limit, cancellation_policy, seat_limit, duration_options, duration_prices, requires_approval, verify_guest_email`;
+  buffer_before_minutes, buffer_after_minutes, daily_limit, cancel_cutoff_minutes, price_minor, currency, hidden, active, position, kind, max_repeats, deposit_minor, redirect_url, weekly_limit, cancellation_policy, seat_limit, duration_options, duration_prices, requires_approval, verify_guest_email, refund_cutoff_minutes`;
 const toEventType = (r: Row): EventType => ({
   id: r.id as string, userId: r.user_id as string, scheduleId: r.schedule_id as string | null, name: r.name as string, slug: r.slug as string,
   description: r.description as string | null, durationMinutes: r.duration_minutes as number, minNoticeMinutes: r.min_notice_minutes as number,
   bookingWindowDays: r.booking_window_days as number, startIncrementMinutes: r.start_increment_minutes as number, bufferBeforeMinutes: r.buffer_before_minutes as number,
   bufferAfterMinutes: r.buffer_after_minutes as number, dailyLimit: r.daily_limit as number | null, cancelCutoffMinutes: r.cancel_cutoff_minutes as number,
+  refundCutoffMinutes: (r.refund_cutoff_minutes as number | null) ?? null,
   priceMinor: r.price_minor as number | null, currency: r.currency as EventType["currency"], hidden: r.hidden as boolean, active: r.active as boolean, position: r.position as number,
   kind: r.kind as EventType["kind"], maxRepeats: r.max_repeats as number, depositMinor: (r.deposit_minor as number | null) ?? null, redirectUrl: (r.redirect_url as string | null) ?? null, weeklyLimit: (r.weekly_limit as number | null) ?? null, cancelPolicy: (r.cancellation_policy as string | null) ?? null,
   seatLimit: (r.seat_limit as number | null) ?? null,
@@ -292,7 +293,7 @@ export function createPgStore(pool: pg.Pool, opts: { noteKey?: () => Buffer } = 
 
   const draftValues = (d: EventTypeDraft) => [d.name, d.slug, d.description, d.durationMinutes, d.minNoticeMinutes, d.bookingWindowDays, d.startIncrementMinutes,
     d.bufferBeforeMinutes, d.bufferAfterMinutes, d.dailyLimit, d.cancelCutoffMinutes, d.priceMinor, d.priceMinor === null && d.depositMinor === null ? null : (d.currency ?? "INR"), d.hidden, d.maxRepeats, d.priceMinor === null ? d.depositMinor : null, d.redirectUrl, d.weeklyLimit, d.cancelPolicy, d.seatLimit === null ? "one_on_one" : "group", d.seatLimit,
-    (d.durationOptions ?? []).map((o) => o.minutes), (d.durationOptions ?? []).map((o) => o.priceMinor), d.requiresApproval === true, d.verifyGuestEmail === true];
+    (d.durationOptions ?? []).map((o) => o.minutes), (d.durationOptions ?? []).map((o) => o.priceMinor), d.requiresApproval === true, d.verifyGuestEmail === true, d.refundCutoffMinutes ?? null];
 
   async function slugSafe<T>(work: () => Promise<T>): Promise<T> {
     try {
@@ -717,17 +718,21 @@ export function createPgStore(pool: pg.Pool, opts: { noteKey?: () => Buffer } = 
     async cancelBooking(hostId, bookingId, by, reason, opts = {}) {
       if (!isId(hostId) || !isId(bookingId)) throw new NotFoundError("Booking");
       const cancelled = await tx(async (client) => {
-        let later: { id: string }[] = [];
-        const { rowCount } = await client.query(
-          "update bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = $3, cancel_reason = $4 where id = $1 and host_id = $2 and status = 'confirmed'",
+        let later: { id: string; start_at: Date }[] = [];
+        // The event type's no-refund window comes back with the booking, read in the same transaction, and cancelled_at is
+        // when the window is judged (the cancellation email judges it the same way).
+        const { rows: [hit] } = await client.query(
+          `update bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = $3, cancel_reason = $4 where id = $1 and host_id = $2 and status = 'confirmed'
+           returning start_at, cancelled_at, (select refund_cutoff_minutes from event_types e where e.id = bookings.event_type_id) as refund_cutoff_minutes`,
           [bookingId, hostId, by, reason ?? null]);
+        const rowCount = hit ? 1 : 0;
         if (rowCount && opts.laterWeeks) {
           // The series' later weeks still to come, cancelled at the same instant (now() is fixed per transaction), which
           // is how the cancellation email finds them. Each still loses its reminders and calendar event.
           ({ rows: later } = await client.query(
             `update bookings w set status = 'cancelled', cancelled_at = now(), cancelled_by = $3, cancel_reason = $4
              from bookings b where b.id = $1 and b.host_id = $2 and b.series_id is not null and w.series_id = b.series_id and w.series_index > b.series_index
-               and w.status = 'confirmed' and w.start_at > now() returning w.id`, [bookingId, hostId, by, reason ?? null]));
+               and w.status = 'confirmed' and w.start_at > now() returning w.id, w.start_at`, [bookingId, hostId, by, reason ?? null]));
           for (const w of later) {
             await queueBookingNotifications(client, w.id, "cancelled", new Date(), { confirm: false });
             await queueWaitlistFor(client, w.id, new Date());
@@ -737,8 +742,15 @@ export function createPgStore(pool: pg.Pool, opts: { noteKey?: () => Buffer } = 
           await queueBookingNotifications(client, bookingId, "cancelled", new Date());
           await queueWaitlistFor(client, bookingId, new Date());
           // A paid booking is refunded in full, a week of a paid series by its share (the guest cancel cutoff is enforced
-          // before this); the job runner does the refund.
-          await queueRefunds(client, [bookingId, ...later.map((w) => w.id)], new Date());
+          // before this); the job runner does the refund. A guest who cancels inside the event type's no-refund window
+          // gets nothing back for each booking that starts inside it; a host's cancel always refunds.
+          // The decision is stored on each booking left out (refund_withheld), so the cancellation emails and the money
+          // reports read what happened here, not the event type's setting when they run.
+          const all = [{ id: bookingId, start_at: hit.start_at as Date }, ...later];
+          const allowed = (b: { start_at: Date }) => by !== "guest" || refundAllowed(b.start_at, hit.cancelled_at as Date, hit.refund_cutoff_minutes as number | null);
+          const withheld = all.filter((b) => !allowed(b)).map((b) => b.id);
+          if (withheld.length) await client.query("update bookings set refund_withheld = true where id = any($1::uuid[])", [withheld]);
+          await queueRefunds(client, all.filter(allowed).map((b) => b.id), new Date());
         }
         return Boolean(rowCount);
       });
@@ -873,8 +885,8 @@ export function createPgStore(pool: pg.Pool, opts: { noteKey?: () => Buffer } = 
       return slugSafe(() => tx(async (client) => {
         const { rows } = await client.query(
           `insert into event_types (user_id, schedule_id, name, slug, description, duration_minutes, min_notice_minutes, booking_window_days, start_increment_minutes,
-             buffer_before_minutes, buffer_after_minutes, daily_limit, cancel_cutoff_minutes, price_minor, currency, hidden, max_repeats, deposit_minor, redirect_url, weekly_limit, cancellation_policy, kind, seat_limit, duration_options, duration_prices, requires_approval, verify_guest_email, position)
-           values ($1, (select id from availability_schedules where user_id = $1 and is_default), $2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,
+             buffer_before_minutes, buffer_after_minutes, daily_limit, cancel_cutoff_minutes, price_minor, currency, hidden, max_repeats, deposit_minor, redirect_url, weekly_limit, cancellation_policy, kind, seat_limit, duration_options, duration_prices, requires_approval, verify_guest_email, refund_cutoff_minutes, position)
+           values ($1, (select id from availability_schedules where user_id = $1 and is_default), $2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,
              (select coalesce(max(position), -1) + 1 from event_types where user_id = $1))
            returning ${EVENT}`, [userId, ...draftValues(draft)]);
         const eventType = toEventType(rows[0]);
@@ -890,7 +902,7 @@ export function createPgStore(pool: pg.Pool, opts: { noteKey?: () => Buffer } = 
              start_increment_minutes = $9, buffer_before_minutes = $10, buffer_after_minutes = $11, daily_limit = $12, cancel_cutoff_minutes = $13,
              price_minor = $14, currency = $15, hidden = $16, max_repeats = $17, deposit_minor = $18, redirect_url = $19, weekly_limit = $20, cancellation_policy = $21,
              kind = case when kind = 'one_off' then kind else $22 end, seat_limit = case when kind = 'one_off' then null else $23::int end,
-             duration_options = $24, duration_prices = $25, requires_approval = $26, verify_guest_email = $27
+             duration_options = $24, duration_prices = $25, requires_approval = $26, verify_guest_email = $27, refund_cutoff_minutes = $28
            where user_id = $1 and id = $2 returning ${EVENT}`, [userId, id, ...draftValues(draft)]);
         await setLocation(client, id, draft);
         return toEventType(rows[0]);

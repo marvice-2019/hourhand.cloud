@@ -39,16 +39,28 @@ export function refundTarget(p: { status: string; amountMinor: number; refundedM
 export interface PaidShare { amountMinor: number; sessions: number; refundedMinor: number; refundDueMinor: number; currency: string; provider: "razorpay" | "stripe" }
 
 /**
+ * Whether a guest's cancel refunds a booking that starts at `startAt`: always, unless the event type has a no-refund
+ * window (refund_cutoff_minutes) and the start is now closer than that. All or nothing, never part of it. Host cancels
+ * don't ask: they always refund.
+ */
+export function refundAllowed(startAt: Date, now: Date, refundCutoffMinutes: number | null | undefined): boolean {
+  if (!refundCutoffMinutes || refundCutoffMinutes <= 0) return true;
+  return startAt.getTime() - now.getTime() >= refundCutoffMinutes * 60_000;
+}
+
+/**
  * What a guest gets back for cancelling, by the same rules queueRefunds applies: a booking paid on its own (or its
  * deposit) in full; a week of a paid series its share, and with its `laterWeeks` still to come their shares too, never
- * more than is left on the payment. Null when nothing was paid.
+ * more than is left on the payment. `thisRefunded` false (a guest cancel inside the no-refund window) leaves this
+ * booking's own amount out; `laterWeeks` then counts only the later weeks still outside it. Null when nothing was paid.
  */
-export function refundPreview(p: Pick<PaidShare, "amountMinor" | "sessions" | "refundedMinor" | "refundDueMinor"> | null, laterWeeks: number): { thisOnly: number; withLater: number } | null {
+export function refundPreview(p: Pick<PaidShare, "amountMinor" | "sessions" | "refundedMinor" | "refundDueMinor"> | null, laterWeeks: number, thisRefunded = true): { thisOnly: number; withLater: number } | null {
   if (!p) return null;
-  if (p.sessions <= 1) return { thisOnly: p.amountMinor, withLater: p.amountMinor };
+  if (p.sessions <= 1) return thisRefunded ? { thisOnly: p.amountMinor, withLater: p.amountMinor } : { thisOnly: 0, withLater: 0 };
   const left = Math.max(0, p.amountMinor - p.refundedMinor - p.refundDueMinor);
   const unit = p.amountMinor / p.sessions;
-  return { thisOnly: Math.min(unit, left), withLater: Math.min(unit * (1 + laterWeeks), left) };
+  const own = thisRefunded ? 1 : 0;
+  return { thisOnly: Math.min(unit * own, left), withLater: Math.min(unit * (own + laterWeeks), left) };
 }
 
 /** The paid payment a booking's cancel would refund from: its own, or its series' (held by the first week). */

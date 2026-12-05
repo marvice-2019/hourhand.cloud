@@ -687,10 +687,10 @@ describe.skipIf(!BASE)("paid bookings (Postgres)", () => {
       const WEEK = 7 * 86_400_000;
       const UNIT = 50_000;
       beforeEach(async () => {
-        await pool.query("update event_types set max_repeats = 4, cancel_cutoff_minutes = 0 where id = $1", [eventTypeId]);
+        await pool.query("update event_types set max_repeats = 4, cancel_cutoff_minutes = 0, refund_cutoff_minutes = null where id = $1", [eventTypeId]);
         et = (await store.listEventTypes(priya.id)).find((e) => e.id === eventTypeId)!;
       });
-      afterAll(async () => { await pool.query("update event_types set max_repeats = 1 where id = $1", [eventTypeId]); });
+      afterAll(async () => { await pool.query("update event_types set max_repeats = 1, refund_cutoff_minutes = null where id = $1", [eventTypeId]); });
 
       /** A request for the first time open `weeks` weeks running, booked for that many weeks. */
       async function seriesRequest(weeks: number, key = randomUUID()) {
@@ -819,6 +819,69 @@ describe.skipIf(!BASE)("paid bookings (Postgres)", () => {
         await pool.query("update event_types set cancel_cutoff_minutes = 120 where id = $1", [eventTypeId]);
         expect(await handleCancel(store, await manageToken(first.id), null, tooLate)).toEqual({ status: 409, body: { error: "past_cutoff" } });
         expect((await payment(body.bookingId))[0]).toMatchObject({ status: "paid", refund_due_minor: 0 });
+      });
+
+      describe("the no-refund window", () => {
+        /** Books and pays one booking on its own; returns it. */
+        async function paidSingle() {
+          const fake = fakeRazorpay();
+          const single = (await handleCreateBooking(store, await request(), now(), undefined, deps(fake))).body as Created & { payment: { orderId: string } };
+          const pay: FakePayment = { id: `pay_win${Math.random().toString(36).slice(2, 8)}`, order_id: single.payment.orderId, amount: UNIT, currency: "INR", status: "captured" };
+          fake.state.payments.set(pay.id, pay);
+          expect(await confirmPayment({ pool, auth, orders: fake.orders }, { bookingId: single.bookingId, paymentId: pay.id, signature: sign(pay.order_id, pay.id) }, now())).toBe("confirmed");
+          return single;
+        }
+        /** Puts the window `extra` minutes past the booking's start, measured from the real clock the cancel uses. */
+        const windowPast = async (bookingId: string, extra: number) => {
+          const { rows: [b] } = await pool.query("select start_at from bookings where id = $1", [bookingId]);
+          const minutes = Math.ceil((new Date(b.start_at).getTime() - Date.now()) / 60_000) + extra;
+          await pool.query("update event_types set refund_cutoff_minutes = $2 where id = $1", [eventTypeId, minutes]);
+        };
+
+        it("a guest who cancels inside it can still cancel, but the payment stays paid with nothing refunded", async () => {
+          const single = await paidSingle();
+          await windowPast(single.bookingId, 60);
+          expect(await handleCancel(store, await manageToken(single.bookingId), null, now())).toMatchObject({ status: 200 });
+          expect((await pool.query("select status from bookings where id = $1", [single.bookingId])).rows[0].status).toBe("cancelled");
+          expect((await payment(single.bookingId))[0]).toMatchObject({ status: "paid", refund_due_minor: 0, refunded_minor: 0 });
+        });
+
+        it("a guest who cancels before it opens is refunded in full", async () => {
+          const single = await paidSingle();
+          await pool.query("update event_types set refund_cutoff_minutes = 1 where id = $1", [eventTypeId]);
+          expect(await handleCancel(store, await manageToken(single.bookingId), null, now())).toMatchObject({ status: 200 });
+          expect((await payment(single.bookingId))[0]).toMatchObject({ status: "refund_pending" });
+        });
+
+        it("a 0 window refunds as before", async () => {
+          const single = await paidSingle();
+          await pool.query("update event_types set refund_cutoff_minutes = 0 where id = $1", [eventTypeId]);
+          await handleCancel(store, await manageToken(single.bookingId), null, now());
+          expect((await payment(single.bookingId))[0]).toMatchObject({ status: "refund_pending" });
+        });
+
+        it("the host's own cancel inside it still refunds in full", async () => {
+          const single = await paidSingle();
+          await windowPast(single.bookingId, 60);
+          await store.cancelBooking(priya.id, single.bookingId, "host");
+          expect((await payment(single.bookingId))[0]).toMatchObject({ status: "refund_pending" });
+        });
+
+        it("cancelling a series inside it: the week inside isn't refunded, the later weeks outside it still are", async () => {
+          const { body } = await paidSeries(3);
+          const [first] = await weeksOf(body.bookingId);
+          // The window covers the first week but not the second (a week later).
+          await windowPast(first.id, 3 * 24 * 60);
+          expect(await handleCancel(store, await manageToken(first.id), null, now(), { laterWeeks: true })).toMatchObject({ status: 200 });
+          expect((await weeksOf(body.bookingId)).map((w) => w.status)).toEqual(["cancelled", "cancelled", "cancelled"]);
+          expect((await payment(body.bookingId))[0]).toMatchObject({ status: "paid", refund_due_minor: 2 * UNIT });
+        });
+
+        it("the cancel screen's preview matches: nothing for the week inside, the later weeks' shares", async () => {
+          const { body } = await paidSeries(3);
+          const [first] = await weeksOf(body.bookingId);
+          expect(refundPreview(await paidShareFor(pool, first.id), 2, false)).toEqual({ thisOnly: 0, withLater: 2 * UNIT });
+        });
       });
 
       it("a moved week keeps the series payment on the first booking, and its cancel still refunds its share", async () => {

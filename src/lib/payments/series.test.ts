@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { refundPreview, refundTarget, seriesCharge, seriesRefundState } from "./series";
+import { refundAllowed, refundPreview, refundTarget, seriesCharge, seriesRefundState } from "./series";
 
 describe("what cancelling refunds", () => {
   it("nothing paid: nothing shown", () => {
@@ -22,9 +22,34 @@ describe("what cancelling refunds", () => {
     expect(refundPreview({ ...series, refundDueMinor: 150_000 }, 1)).toEqual({ thisOnly: 0, withLater: 0 });
   });
 
+  it("inside the no-refund window this booking gives nothing back; only later weeks outside it still count", () => {
+    expect(refundPreview({ amountMinor: 49_900, sessions: 1, refundedMinor: 0, refundDueMinor: 0 }, 0, false)).toEqual({ thisOnly: 0, withLater: 0 });
+    const series = { amountMinor: seriesCharge(50_000, 4), sessions: 4, refundedMinor: 0, refundDueMinor: 0 };
+    expect(refundPreview(series, 2, false)).toEqual({ thisOnly: 0, withLater: 100_000 });
+    expect(refundPreview(series, 0, false)).toEqual({ thisOnly: 0, withLater: 0 });
+  });
+
   it("the refund target is the whole payment once it's fully due, else what's refunded plus what's queued", () => {
     expect(refundTarget({ status: "refund_pending", amountMinor: 200_000, refundedMinor: 50_000, refundDueMinor: 0 })).toBe(200_000);
     expect(refundTarget({ status: "paid", amountMinor: 200_000, refundedMinor: 50_000, refundDueMinor: 50_000 })).toBe(100_000);
+  });
+});
+
+describe("the no-refund window", () => {
+  const now = new Date("2026-03-10T10:00:00Z");
+  const inMinutes = (m: number) => new Date(now.getTime() + m * 60_000);
+
+  it("no window (null, 0 or left out) always refunds", () => {
+    expect(refundAllowed(inMinutes(5), now, null)).toBe(true);
+    expect(refundAllowed(inMinutes(5), now, 0)).toBe(true);
+    expect(refundAllowed(inMinutes(5), now, undefined)).toBe(true);
+  });
+
+  it("refunds a cancel at or before the window opens, and not one inside it", () => {
+    expect(refundAllowed(inMinutes(24 * 60), now, 24 * 60)).toBe(true);
+    expect(refundAllowed(inMinutes(24 * 60 + 1), now, 24 * 60)).toBe(true);
+    expect(refundAllowed(inMinutes(24 * 60 - 1), now, 24 * 60)).toBe(false);
+    expect(refundAllowed(inMinutes(30), now, 120)).toBe(false);
   });
 });
 

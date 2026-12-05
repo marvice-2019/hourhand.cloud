@@ -39,6 +39,7 @@ export const mail = {
   "mail.reason": "Reason given: {reason}",
   "mail.refund": "The guest's {amount} is being refunded from your {provider} account.",
   "mail.refundShareMany": "{amount} for the cancelled sessions is being refunded to the guest from your {provider} account.",
+  "mail.noRefundLate": "No refund was made: the guest cancelled inside your no-refund window.",
   "mail.refundShareOne": "{amount} for the cancelled session is being refunded to the guest from your {provider} account.",
   "mail.openInHourhand": "Open in Hourhand",
   "mail.footer": "Sent by Hourhand about your booking page.",

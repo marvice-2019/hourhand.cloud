@@ -9,8 +9,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isHostId = (id: string) => UUID.test(id);
 
 /**
- * sale: a price paid (counted when paid). refund: a price paid back (counted when refunded). deposit_kept: a no-show's
- * deposit the host keeps (counted on the session's date, like the monthly email). deposit_held: a deposit paid and not
+ * sale: a price paid (counted when paid). refund: a price paid back (counted when refunded). deposit_kept: the deposit
+ * the host keeps from a no-show, or from a guest who cancelled inside the no-refund window (counted on the session's date,
+ * like the monthly email). deposit_held: a deposit paid and not
  * yet refunded or kept; not income. fee: the gateway's fee on money captured (counted when paid, whatever happened to the
  * money later, as a refund doesn't give it back).
  */
@@ -134,13 +135,13 @@ export const MONEY_SOURCES: MoneySourceQuery[] = [
     type: "deposit_kept", source: "deposit",
     sql: `select p.currency, p.amount_minor::bigint as amount_minor, b.start_at as at, ${COLS}
           from payments p join bookings b on b.id = p.booking_id join event_types e on e.id = b.event_type_id ${INVITEE}
-          where p.host_id = $1 and p.kind = 'deposit' and p.status = 'paid' and i.no_show_at is not null and b.start_at >= $2 and b.start_at < $3`,
+          where p.host_id = $1 and p.kind = 'deposit' and p.status = 'paid' and (i.no_show_at is not null or b.refund_withheld) and b.start_at >= $2 and b.start_at < $3`,
   },
   {
     type: "deposit_held", source: "deposit",
     sql: `select p.currency, p.amount_minor::bigint as amount_minor, p.paid_at as at, ${COLS}
           from payments p join bookings b on b.id = p.booking_id join event_types e on e.id = b.event_type_id ${INVITEE}
-          where p.host_id = $1 and p.kind = 'deposit' and p.status = 'paid' and i.no_show_at is null and p.paid_at >= $2 and p.paid_at < $3`,
+          where p.host_id = $1 and p.kind = 'deposit' and p.status = 'paid' and i.no_show_at is null and not b.refund_withheld and p.paid_at >= $2 and p.paid_at < $3`,
   },
   {
     // Fees on every captured booking payment and deposit, refunded or not; the amount is the fee, not the payment.

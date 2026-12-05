@@ -43,6 +43,10 @@ export interface BookingMailContext {
   paidProvider?: "razorpay" | "stripe" | null;
   /** The payment was a refundable no-show deposit, not a price. */
   paidIsDeposit?: boolean;
+  /** A guest's cancel inside the event type's no-refund window: nothing was refunded for this booking. */
+  lateCancel?: boolean;
+  /** With lateCancel: the no-refund window in minutes, to word the "no refund" line. */
+  lateCancelWindowMinutes?: number | null;
   /** One week's share of a paid weekly series this booking belongs to (paise), or null. */
   seriesUnitMinor?: number | null;
   /** For a cancelled week of a paid series: what this cancellation refunds (its week and those cancelled with it). */
@@ -204,15 +208,20 @@ const manageLink = (c: BookingMailContext) => ({ label: g(c, "lManage"), url: c.
 const dashboardLink = (c: BookingMailContext) => ({ label: h(c, "mail.openInHourhand"), url: c.dashboardUrl });
 
 function cancelNote(c: BookingMailContext, to: "guest" | "host"): string | undefined {
+  // A paid booking (or every week of a paid series cancelled together) that the guest cancelled inside the no-refund
+  // window: nothing was refunded, and each side is told so rather than left to wonder.
+  const noRefund = Boolean(c.lateCancel && !c.refundMinor && (c.paidMinor || c.refundMinor === 0));
   if (to === "guest") {
     const refund = c.refundMinor ? g(c, "refundShare", { amount: formatAmount(c.refundMinor, c.paidCurrency) })
-      : !c.paidMinor ? "" : g(c, c.paidIsDeposit ? "refundDeposit" : "refundPayment", { amount: formatAmount(c.paidMinor, c.paidCurrency) });
+      : noRefund ? g(c, "noRefundLate", { window: g(c, "minutes", { n: c.lateCancelWindowMinutes ?? 0 }) })
+      : !c.paidMinor || c.lateCancel ? "" : g(c, c.paidIsDeposit ? "refundDeposit" : "refundPayment", { amount: formatAmount(c.paidMinor, c.paidCurrency) });
     return [refund, c.cancelReason ? g(c, "reason", { reason: c.cancelReason }) : ""].filter(Boolean).join(" ") || undefined;
   }
   // A paid booking is refunded in full on cancellation; say so, since that's what each side wants to know first.
   const reason = c.cancelReason ? h(c, "mail.reason", { reason: c.cancelReason }) : "";
   const refund = c.refundMinor ? h(c, c.alsoCancelled?.length ? "mail.refundShareMany" : "mail.refundShareOne", { amount: hostMoney(c.refundMinor, c.paidCurrency, hl(c)), provider: providerName(c) })
-    : !c.paidMinor ? "" : h(c, "mail.refund", { amount: hostMoney(c.paidMinor, c.paidCurrency, hl(c)), provider: providerName(c) });
+    : noRefund ? h(c, "mail.noRefundLate")
+    : !c.paidMinor || c.lateCancel ? "" : h(c, "mail.refund", { amount: hostMoney(c.paidMinor, c.paidCurrency, hl(c)), provider: providerName(c) });
   return [refund, reason].filter(Boolean).join(" ") || undefined;
 }
 

@@ -41,6 +41,8 @@ export interface EventTypeForm {
   /** Blank means no limit. */
   dailyLimit: string;
   cancelCutoffMinutes: string;
+  /** A guest who cancels later than this many minutes before the start gets no refund; "0" or blank means always refunded. */
+  refundCutoffMinutes?: string;
   /** Most weeks a guest can book in one go; "1" means no repeats. */
   maxRepeats: string;
   /** Refundable no-show deposit in rupees as typed; blank means none. Free event types only. */
@@ -215,7 +217,7 @@ export function checkEventType(form: EventTypeForm, takenSlugs: readonly string[
       if (d !== undefined && (!Array.isArray(d) || d.length > 20 || d.some((r) => typeof r !== "object" || r === null || typeof r.minutes !== "string" || typeof r.price !== "string"))) {
         fail("durations", "durationsText");
       }
-    } else if (key === "redirectUrl" || key === "weeklyLimit" || key === "cancelPolicy" || key === "seats") {
+    } else if (key === "redirectUrl" || key === "weeklyLimit" || key === "cancelPolicy" || key === "seats" || key === "refundCutoffMinutes") {
       // Optional, so an older client may leave them out.
       if (form[key] !== undefined && typeof form[key] !== "string") fail(key, "notText");
     } else if (typeof form[key] !== "string") fail(key, "notText");
@@ -254,6 +256,7 @@ export function checkEventType(form: EventTypeForm, takenSlugs: readonly string[
   const bufferBeforeMinutes = number("bufferBeforeMinutes", BUFFER.min, BUFFER.max, "bufferRange", { min: BUFFER.min, max: BUFFER.max });
   const bufferAfterMinutes = number("bufferAfterMinutes", BUFFER.min, BUFFER.max, "bufferRange", { min: BUFFER.min, max: BUFFER.max });
   const cancelCutoffMinutes = number("cancelCutoffMinutes", 0, INT_MAX, "minutesZeroOrMore");
+  const refundCutoffMinutes = (form.refundCutoffMinutes ?? "").trim() ? number("refundCutoffMinutes", 0, INT_MAX, "minutesZeroOrMore") : null;
   const dailyLimit = form.dailyLimit.trim() ? number("dailyLimit", 1, INT_MAX, "limitOneOrMore") : null;
 
   const price = parsePrice(form.price);
@@ -300,7 +303,7 @@ export function checkEventType(form: EventTypeForm, takenSlugs: readonly string[
     ok: true,
     value: {
       name, slug, description: form.description.trim() || null, durationMinutes, minNoticeMinutes, bookingWindowDays,
-      startIncrementMinutes, bufferBeforeMinutes, bufferAfterMinutes, dailyLimit, cancelCutoffMinutes, maxRepeats, depositMinor,
+      startIncrementMinutes, bufferBeforeMinutes, bufferAfterMinutes, dailyLimit, cancelCutoffMinutes, refundCutoffMinutes, maxRepeats, depositMinor,
       priceMinor, currency: priceMinor === null && depositMinor === null ? null : "INR", hidden: form.hidden === true, redirectUrl: redirectUrl ?? null, weeklyLimit, cancelPolicy: cancelPolicy || null,
       seatLimit: seats, durationOptions, requiresApproval, verifyGuestEmail: form.verifyGuestEmail === true,
       location: form.locationKind ? { kind: form.locationKind, value: valueLabel ? locationValue : null } : null,
@@ -349,7 +352,7 @@ function validateDurations(
 /** Starting values for a new event type: the schema defaults, 30 minutes on Google Meet. */
 export const NEW_EVENT_TYPE_FORM: EventTypeForm = {
   name: "", slug: "", durationMinutes: "30", description: "", locationKind: "google_meet", locationValue: "", minNoticeMinutes: "240",
-  bookingWindowDays: "60", startIncrementMinutes: "30", bufferBeforeMinutes: "0", bufferAfterMinutes: "0", dailyLimit: "", cancelCutoffMinutes: "0", maxRepeats: "1", deposit: "",
+  bookingWindowDays: "60", startIncrementMinutes: "30", bufferBeforeMinutes: "0", bufferAfterMinutes: "0", dailyLimit: "", cancelCutoffMinutes: "0", refundCutoffMinutes: "0", maxRepeats: "1", deposit: "",
   price: "", hidden: false, redirectUrl: "", weeklyLimit: "", cancelPolicy: "", seats: "", durations: [], requiresApproval: false, verifyGuestEmail: false,
 };
 
@@ -360,7 +363,8 @@ export function toForm(et: EventType, location: EventLocation | undefined): Even
     locationKind: location?.kind ?? "", locationValue: location?.value ?? "", minNoticeMinutes: String(et.minNoticeMinutes),
     bookingWindowDays: String(et.bookingWindowDays), startIncrementMinutes: String(et.startIncrementMinutes),
     bufferBeforeMinutes: String(et.bufferBeforeMinutes), bufferAfterMinutes: String(et.bufferAfterMinutes),
-    dailyLimit: et.dailyLimit === null ? "" : String(et.dailyLimit), cancelCutoffMinutes: String(et.cancelCutoffMinutes), maxRepeats: String(et.maxRepeats), deposit: priceInput(et.depositMinor),
+    dailyLimit: et.dailyLimit === null ? "" : String(et.dailyLimit), cancelCutoffMinutes: String(et.cancelCutoffMinutes),
+    refundCutoffMinutes: String(et.refundCutoffMinutes ?? 0), maxRepeats: String(et.maxRepeats), deposit: priceInput(et.depositMinor),
     price: priceInput(et.priceMinor), hidden: et.hidden, redirectUrl: et.redirectUrl ?? "",
     weeklyLimit: et.weeklyLimit === null ? "" : String(et.weeklyLimit), cancelPolicy: et.cancelPolicy ?? "",
     seats: et.seatLimit === null ? "" : String(et.seatLimit),

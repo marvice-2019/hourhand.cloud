@@ -26,7 +26,7 @@ Guest reschedule via emailed link,booking,must,yes,yes,"S18 + B3: atomic move, n
 Host asks the guest to pick a new time,booking,should,yes,yes,"B10: one email with the host's note and a Pick a new time button; booking stays as it is until the guest moves it"
 Check the guest's email with a code before booking,booking,should,yes,yes,"B11: per event type; 6-digit code emailed in the guest's language, 10 minutes, 5 tries; skipped for host bookings, single-use and package links"
 Find bookings and download them as CSV,host,should,yes,yes,"B12: search by name, email or phone; filter by upcoming, past, cancelled, requests, event type and dates; CSV of every match on paid plans, owner only"
-Cancellation policy text and cut-off,booking,should,yes,yes,"D5: policy text up to 1,000 characters on the booking page and next to Cancel; cut-off enforced"
+Cancellation policy text and cut-off,booking,should,yes,yes,"D5: policy text up to 1,000 characters on the booking page and next to Cancel; cut-off enforced; optional no-refund window for late guest cancels (all or nothing, host cancels always refund)"
 Prefill guest details via link parameters,booking,could,yes,yes,D4: ?name= and ?email= fill the details form
 Embed booking page on a website (inline / popup),sharing,should,yes,yes,"D4: /embed.js inline or popup, iframe resizes itself; dashboard and sign-in pages can't be framed"
 One-off meeting and single-use links,sharing,should,yes,yes,"B8: single-use links (hashed, used once, revocable) and one-off meetings with up to 20 hand-picked times, on the Links page"

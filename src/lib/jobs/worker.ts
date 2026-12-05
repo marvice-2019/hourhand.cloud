@@ -85,14 +85,14 @@ export async function claimDue(pool: pg.Pool, now: Date, limit: number): Promise
 }
 
 const CONTEXT = `
-  select n.id as notification_id, n.created_at as queued_at, n.dedupe_key, b.id, b.host_id, b.series_id, b.status, b.start_at, b.end_at, b.cancelled_by, b.cancel_reason, b.hold_expires_at, b.reschedule_request_note,
+  select n.id as notification_id, n.created_at as queued_at, n.dedupe_key, b.id, b.host_id, b.series_id, b.status, b.start_at, b.end_at, b.cancelled_by, b.cancel_reason, b.cancelled_at, b.refund_withheld, b.hold_expires_at, b.reschedule_request_note,
     b.location_kind as booking_location_kind, b.external_event_id, b.external_calendar_id, b.zoom_meeting_id, b.class_key,
     -- seats of one group class or confirmed poll share one calendar event, so its video link is on whichever seat holds it
     coalesce(b.join_url, (select m.join_url from bookings m where b.class_key is not null and m.class_key = b.class_key and m.join_url is not null limit 1)) as join_url,
     prev.start_at as previous_start_at, prev.external_event_id as previous_event_id, prev.external_calendar_id as previous_calendar_id,
     prev.join_url as previous_join_url, prev.cancelled_by as previous_cancelled_by, prev.zoom_meeting_id as previous_zoom_meeting_id, prev.class_key as previous_class_key,
     i.name as guest_name, i.email as guest_email, i.timezone as guest_timezone, i.locale as guest_locale, i.answers, i.manage_token, i.reminders_opt_out, i.running_late_minutes,
-    e.name as event_name, e.slug as event_slug, e.kind as event_kind, e.active as event_active, b.event_type_id, u.slug as host_slug,
+    e.name as event_name, e.slug as event_slug, e.kind as event_kind, e.active as event_active, e.refund_cutoff_minutes, b.event_type_id, u.slug as host_slug,
     (select p.amount_minor from payments p where p.booking_id = b.id and p.status in ('paid', 'refund_pending', 'refunded')
       order by p.created_at desc limit 1) as paid_minor,
     (select p.kind from payments p where p.booking_id = b.id and p.status in ('paid', 'refund_pending', 'refunded')
@@ -154,6 +154,11 @@ function toContext(r: ContextRow, baseUrl: string, audience: VideoAudience = "gu
     answers: (r.answers as InviteeAnswer[]) ?? [],
     cancelledBy: (r.cancelled_by as BookingMailContext["cancelledBy"]) ?? null, cancelReason: (r.cancel_reason as string | null) ?? null,
     paidMinor: (r.paid_minor as number | null) ?? null, paidIsDeposit: r.paid_kind === "deposit",
+    lateCancel: r.refund_withheld === true,
+    // Only to word the email (whether a refund was made is stored): the event type's no-refund window, or, if the host has
+    // switched it off since, how long before the start the guest cancelled, which is still within it.
+    lateCancelWindowMinutes: r.refund_withheld !== true ? null : (r.refund_cutoff_minutes as number | null)
+      || (r.cancelled_at ? Math.max(1, Math.ceil((new Date(r.start_at as Date).getTime() - new Date(r.cancelled_at as Date).getTime()) / 60_000)) : null),
     offer: (r.offer as BookingMailContext["offer"]) ?? null,
     paidCurrency: (r.paid_currency as string | null) ?? null, paidProvider: (r.paid_provider as "razorpay" | "stripe" | null) ?? null,
     seriesUnitMinor: (r.series_unit_minor as number | null) ?? null,
@@ -178,7 +183,8 @@ const REBOOK_DAYS = 21;
  * (one share per week cancelled, as queueRefunds queued it), rather than the whole series' payment.
  */
 async function seriesCancel(pool: pg.Pool, r: ContextRow): Promise<Pick<BookingMailContext, "alsoCancelled" | "refundMinor" | "paidMinor" | "paidCurrency" | "paidProvider">> {
-  const alsoCancelled = await cancelledWith(pool, r.id as string);
+  const weeks = await cancelledWith(pool, r.id as string);
+  const alsoCancelled = weeks.map((w) => w.startAt);
   const unit = (r.series_unit_minor as number | null) ?? null;
   // The series' total "Paid" row would sit oddly next to a one-week refund (and only the first week has it): the refund
   // line carries the amount instead.
@@ -186,7 +192,9 @@ async function seriesCancel(pool: pg.Pool, r: ContextRow): Promise<Pick<BookingM
   return {
     alsoCancelled,
     ...(unit ? {
-      refundMinor: unit * (1 + alsoCancelled.length), paidMinor: null,
+      // Only the weeks the cancel refunded: a guest's cancel inside the no-refund window left those weeks out, as each
+      // week's refund_withheld records.
+      refundMinor: unit * [r.refund_withheld === true, ...weeks.map((w) => w.withheld)].filter((withheld) => !withheld).length, paidMinor: null,
       paidCurrency: (r.series_currency as string | null) ?? null, paidProvider: (r.series_provider as "razorpay" | "stripe" | null) ?? null,
     } : {}),
   };
@@ -198,7 +206,7 @@ async function seriesCancel(pool: pg.Pool, r: ContextRow): Promise<Pick<BookingM
  */
 async function cancelRefundMinor(pool: pg.Pool, r: ContextRow): Promise<number | null> {
   if (r.series_id && r.series_unit_minor) return (await seriesCancel(pool, r)).refundMinor ?? null;
-  return (r.paid_minor as number | null) ?? null;
+  return r.refund_withheld === true ? null : (r.paid_minor as number | null) ?? null;
 }
 
 /**
@@ -206,12 +214,12 @@ async function cancelRefundMinor(pool: pg.Pool, r: ContextRow): Promise<number |
  * cancellation email of their own: closing an account emails every week, and each would otherwise list (and, for a paid
  * series, count the refund of) the weeks after it again.
  */
-async function cancelledWith(pool: pg.Pool, bookingId: string): Promise<Date[]> {
+async function cancelledWith(pool: pg.Pool, bookingId: string): Promise<{ startAt: Date; withheld: boolean }[]> {
   const { rows } = await pool.query(
-    `select w.start_at from bookings b join bookings w on w.series_id = b.series_id and w.id <> b.id and w.cancelled_at = b.cancelled_at and w.series_index > b.series_index
+    `select w.start_at, w.refund_withheld from bookings b join bookings w on w.series_id = b.series_id and w.id <> b.id and w.cancelled_at = b.cancelled_at and w.series_index > b.series_index
      where b.id = $1 and not exists (select 1 from notifications nw where nw.booking_id = w.id and nw.kind = 'cancelled_guest')
      order by w.series_index`, [bookingId]);
-  return rows.map((w) => new Date(w.start_at));
+  return rows.map((w) => ({ startAt: new Date(w.start_at), withheld: w.refund_withheld === true }));
 }
 
 /** The weeks of a series still booked, read at send time, so a week cancelled before the confirmation went out isn't listed. */

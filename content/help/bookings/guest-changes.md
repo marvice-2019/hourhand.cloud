@@ -11,7 +11,7 @@ Every confirmation has a link to **Manage this booking**. From there guests can 
 From their booking page, a guest can:
 
 - **Reschedule**: pick a new free time and press **Move my booking to this time**. You get a **Moved** email.
-- **Cancel**: add an optional reason and press **Cancel booking**. You get a **Cancelled** email. On a paid booking they see how much is refunded to the way they paid.
+- **Cancel**: add an optional reason and press **Cancel booking**. You get a **Cancelled** email. On a paid booking they see how much is refunded to the way they paid. Inside the **No refund within** time you set, they see that cancelling now won't be refunded, and they get nothing back for that booking if they go ahead.
 - **Running late?**: tap 5, 10, 15, 20 or 30 minutes. You get a **Running late** email straight away, and the booking shows how late they said they'd be. This shows from 2 hours before the start until 30 minutes after.
 - turn text updates on or off, where text messages are offered.
 
