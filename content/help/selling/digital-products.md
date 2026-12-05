@@ -9,7 +9,8 @@ Sell a file, like a PDF guide or a template, or a private link that buyers see o
 
 ## How it works
 - Your shop is at `hourhand.cloud/your-link/shop`. Each product has its own page there.
-- A product is free or has a price in rupees. Charging needs a paid plan and a connected Razorpay account. Products can't be sold through Stripe.
+- A product is free or has a price in rupees. Charging needs a paid plan and a linked Razorpay account (see below). Products can't be sold through Stripe.
+- Paid sales go through Hourhand's Razorpay and are split at once: Hourhand keeps a commission of 10% of the first ₹5,000 of each sale and 6.5% of anything above, plus 18% GST on that commission, and the rest goes straight to your own linked Razorpay account. Before you can charge, Hourhand has to link your Razorpay account; contact Hourhand support. The price field shows the commission, the GST and what you get.
 - After paying, the buyer gets a private download page by email. A file can be downloaded up to 20 times from it.
 - Files can be PDF, EPUB, ZIP, PNG, JPG, MP3, Word, Excel, PowerPoint, text or CSV, up to 10 MB each and 50 MB for all your files together.
 - You can have up to 20 products.
@@ -34,8 +35,8 @@ To refund a paid order, press **Refund in full**. The buyer's download stops at 
 ### "Add the file or the link before you put it on sale"
 Upload the file, or fill in the link, then tick **On sale** again.
 
-### "Charging needs a paid plan and a connected Razorpay account"
-Choose Solo or Duo under [Plan](/dashboard/plan) and connect Razorpay under [Integrations](/dashboard/integrations). Free products work without either.
+### "Charging needs a paid plan and a linked Razorpay account"
+Choose Solo or Duo under [Plan](/dashboard/plan), and ask Hourhand support to link your Razorpay account for split payments. Free products work without either.
 
 ### "That kind of file can't be sold here, or the file doesn't match its name"
 Use one of the file types listed above. The file's content has to match its extension, for example a real PDF named `.pdf`.

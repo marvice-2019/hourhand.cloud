@@ -21,11 +21,12 @@ export async function handleStartOrder(
   if (limit && (!limit.limiter.take(`product-ip:${limit.clientKey}`, BOOKING_LIMITS.perIp) || (email && !limit.limiter.take(`product-email:${email}`, BOOKING_LIMITS.perEmail)))) {
     return { status: 429, body: { error: "too_many_requests" } };
   }
-  // A paid product needs a paid plan and an account that can take the money (the host's, or Hourhand's under B18).
+  // A paid product needs a paid plan, Hourhand's Razorpay and the host's Route account: the sale is split at once and
+  // Hourhand keeps its commission plus GST (5 Dec 2026). Without the split it can't be sold, never sold commission-free.
   let auth = null;
   if (found.product.priceMinor > 0) {
     if (!payments || (await payments.planFor(found.host.id)) === "free") return { status: 409, body: { error: "payments_unavailable" } };
-    auth = await (payments.collectFor ?? payments.authFor)(found.host.id);
+    auth = payments.saleCollectFor ? await payments.saleCollectFor(found.host.id) : null;
     if (!auth) return { status: 409, body: { error: "payments_unavailable" } };
   }
   try {

@@ -9,6 +9,8 @@ import { listCohorts, listEnrolments, MAX_COHORTS, MAX_SESSIONS, type Cohort, ty
 import { getPool } from "@/lib/data/pg-store";
 import type { HostKey } from "@/lib/i18n/host";
 import { getHostI18n } from "@/lib/i18n/host/server";
+import { commissionRuleText, commissionSplitText } from "@/lib/payments/commission-copy";
+import { hostPaymentSettings } from "@/lib/payments/platform";
 import { refundEnrolmentAction, saveCohortAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +49,8 @@ export default async function CohortsPage({ searchParams }: { searchParams: Prom
   const [cohorts, enrolments] = pool ? await Promise.all([listCohorts(pool, user.id, now), listEnrolments(pool, user.id)]) : [[] as Cohort[], [] as Enrolment[]];
   const message = result ? RESULTS[result] : undefined;
   const tz = user.timezone;
+  // Paid places are split through Route (5 Dec 2026), so they need the host's linked Razorpay account.
+  const canSellPaid = pool ? Boolean((await hostPaymentSettings(pool, user.id))?.routeAccount) : false;
 
   const form = (c: Cohort | null) => {
     const k = c?.id ?? "new";
@@ -62,7 +66,10 @@ export default async function CohortsPage({ searchParams }: { searchParams: Prom
           <textarea id={`description-${k}`} name="description" maxLength={2000} rows={3} defaultValue={c?.description ?? ""} className={field} /></div>
         <div className="flex flex-wrap gap-4">
           <div><Label htmlFor={`price-${k}`}>{t("cohorts.price")}</Label>
-            <Input id={`price-${k}`} name="price" inputMode="decimal" defaultValue={String((c?.priceMinor ?? 0) / 100)} className="w-40" /></div>
+            <Input id={`price-${k}`} name="price" inputMode="decimal" defaultValue={String((c?.priceMinor ?? 0) / 100)} className="w-40" aria-describedby={`price-help-${k}`} />
+            <p id={`price-help-${k}`} className="mt-1 text-sm text-text-muted">
+              {commissionRuleText(t, money)}{c && c.priceMinor > 0 ? ` ${commissionSplitText(t, money, c.priceMinor)}` : ""}{canSellPaid ? "" : ` ${t("products.noRoute")}`}
+            </p></div>
           <div><Label htmlFor={`seats-${k}`}>{t("cohorts.seats")}</Label>
             <Input id={`seats-${k}`} name="seatLimit" type="number" min={1} max={500} required defaultValue={String(c?.seatLimit ?? 20)} className="w-28" /></div>
           <div><Label htmlFor={`duration-${k}`}>{t("cohorts.duration")}</Label>

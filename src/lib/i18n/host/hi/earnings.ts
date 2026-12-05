@@ -80,4 +80,10 @@ export const earnings: Record<keyof typeof en, string> = {
   "earnings.pnl": "लाभ-हानि (CSV)",
   "earnings.downloadsPaid": "GST रजिस्टर और P&L डाउनलोड {plans} में मिलते हैं।",
   "earnings.soloAndDuo": "Solo और Duo",
+  "earnings.commission": "Hourhand कमीशन",
+  "earnings.commissionHint": "प्रोडक्ट और कोर्स की बिक्री पर, रिफ़ंड घटाकर",
+  "earnings.commissionGst": "कमीशन पर GST",
+  "earnings.commissionGstHint": "Hourhand के कमीशन पर लगा",
+  "earnings.afterCommission": "Hourhand के कमीशन के बाद",
+  "earnings.afterCommissionHint": "नेट आय − कमीशन − GST",
 };

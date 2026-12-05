@@ -11,7 +11,7 @@ If you record a session or class, you can sell the recording as a digital produc
 - A recording is a normal digital product: a file or a link, free or with a price.
 - Once it's on sale, the event's booking page shows a line like "Can't make it live? Get the recording", with the title and price. It leads to the product's page in your shop.
 - Each event type can have one recording.
-- Buying, downloads and refunds work the same as for any product. See [Sell digital products](/help/selling/digital-products).
+- Buying, downloads, refunds and Hourhand's commission work the same as for any product. See [Sell digital products](/help/selling/digital-products).
 
 ## Set it up
 1. Open [Products](/dashboard/products) in the dashboard menu.

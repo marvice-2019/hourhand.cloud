@@ -1,33 +1,29 @@
 ---
 title: Who collects your payments
-description: How guest payments reach you, and the other arrangements Hourhand can set up for an account.
+description: Which payments go straight to you, and how product and course sales are split with Hourhand.
 order: 20
-keywords: payment mode, payout, collect, razorpay route, split, commission, own account, settlement
+keywords: payment mode, payout, collect, razorpay route, split, commission, own account, settlement, gst
 related: payments/take-payments, payments/earnings, payments/refunds
 ---
-On most accounts, guests pay you directly into your own Razorpay or Stripe account. Hourhand can also set an account up so that guests pay Hourhand, and Hourhand passes your share on. You don't choose this in the dashboard; Hourhand sets it for your account.
+Guests pay you directly for your sessions. Product and course sales are split at once: Hourhand keeps a commission plus GST, and the rest goes straight to your own Razorpay account.
 
 ## How it works
-There are three arrangements:
+- **Bookings, packages (including bundles), paid questions and memberships.** Guests pay your own Razorpay or Stripe account, connected under [Integrations](/dashboard/integrations). Hourhand never holds this money and takes no commission.
+- **Digital products, recordings and cohort places.** Guests pay Hourhand's Razorpay account, and Razorpay sends your share to your own linked Razorpay account straight away. Hourhand keeps 10% of the first ₹5,000 of each sale and 6.5% of anything above, plus 18% GST on that commission. For example, on an ₹8,000 sale the commission is ₹695 and the GST ₹125.10, so you get ₹7,179.90.
+- **Your Hourhand plan** is paid to Hourhand.
 
-- **Your own account (the usual one).** Guests pay your own Razorpay or Stripe account. Hourhand never holds your money. This is what you get when you connect a provider under [Integrations](/dashboard/integrations).
-- **Split at once.** Guests pay Hourhand's Razorpay account, and Razorpay sends your share to your own linked Razorpay account straight away. Hourhand keeps an agreed commission.
-- **Hourhand collects and pays you out.** Guests pay Hourhand's Razorpay account in full, and Hourhand pays your share out to you afterwards.
+Before you can sell products or cohort places at a price, Hourhand has to link your Razorpay account for split payments. Contact Hourhand support. Free products and cohorts work without it.
 
-What stays the same whichever arrangement your account uses:
+What else to know:
 
-- Your guests book and pay the same way, on your booking page.
-- Refunds go back to the guest from the account that took the payment.
-- Your bookings, sales and refunds show in **Bookings**, **Earnings** and on each selling page as usual.
-
-Memberships always use your own Razorpay account.
-
-## Find out which one you have
-The dashboard doesn't show which arrangement your account uses. If you're not sure, or you want to change it, contact Hourhand support.
+- The price field on [Products](/dashboard/products) and [Cohorts](/dashboard/cohorts) shows the commission, the GST and what you get.
+- [Earnings](/dashboard/earnings) shows the commission, the GST on it and what reached you, apart from your other income.
+- Razorpay's fee on a split sale is charged to Hourhand's account, not yours.
+- When a product or cohort place is refunded, the guest gets the full price back from Hourhand's account, your share is taken back from your linked account, and Hourhand gives back its commission and the GST.
 
 ## If something goes wrong
-### Guests can't pay, but you were told Hourhand collects for you
-Your account may still need a step on Hourhand's side, such as your linked Razorpay account for split payments. Contact Hourhand support so they can check your account.
+### Guests can't pay for a product or cohort
+Your linked Razorpay account may not be set up yet. Contact Hourhand support so they can check your account.
 
 ### What Hourhand keeps from Stripe payments
-On your own Stripe account Hourhand takes no cut. If you're set up to split payments, the Stripe card on **Integrations** shows the commission Hourhand keeps from each payment, taken as a Stripe fee.
+Nothing. Stripe takes bookings and packages only, and those go to you in full, less Stripe's own fee.

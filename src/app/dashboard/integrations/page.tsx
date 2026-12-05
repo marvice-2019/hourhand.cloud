@@ -11,7 +11,6 @@ import { getPool } from "@/lib/data/pg-store";
 import type { HostKey } from "@/lib/i18n/host";
 import { getHostI18n } from "@/lib/i18n/host/server";
 import { maskKeyId, razorpayStatus } from "@/lib/payments/host-razorpay";
-import { defaultCommissionBps, hostPaymentSettings } from "@/lib/payments/platform";
 import { APPLICATION_FEE_BP, maskAccountId, STRIPE_COUNTRIES, stripeConnectFromEnv, stripeStatus } from "@/lib/payments/stripe-connect";
 import { whatsappBookingOn } from "@/lib/whatsapp-booking";
 import { zoomDeps, zoomStatus } from "@/lib/zoom/connection";
@@ -111,9 +110,6 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   const { t } = await getHostI18n();
   const zoomReady = live && zoomDeps() !== null;
   const zoom = pool ? await zoomStatus(pool, user.id) : { state: "none" as const };
-  // A host on 'split' mode pays Hourhand's commission as a Stripe application fee (stripeApplicationFee), so "no cut" isn't true for them.
-  const payment = pool ? await hostPaymentSettings(pool, user.id) : null;
-  const splitBps = pool && payment?.mode === "split" ? payment.commissionBps ?? await defaultCommissionBps(pool) : null;
   const whatsappOn = pool ? await whatsappBookingOn(pool, user.id) : false;
   // B37: the page is a catalogue of apps; picking one (or coming back from its setup) opens just that app's card.
   const detail = detailFromParams(params);
@@ -258,9 +254,8 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
       {show("stripe") && <Card className="mt-6 max-w-2xl">
         <h2 className="font-semibold text-text">{t("integrations.stripeTitle")}</h2>
         <p className="mt-1 text-text-muted">
-          {splitBps !== null && splitBps > 0
-            ? t("integrations.stripeBodySplit", { percent: String(splitBps / 100) })
-            : APPLICATION_FEE_BP === 0 ? t("integrations.stripeBodyNoCut") : t("integrations.stripeBody")}
+          {/* Stripe takes bookings and packages, which go to the host with no commission (5 Dec 2026). */}
+          {APPLICATION_FEE_BP === 0 ? t("integrations.stripeBodyNoCut") : t("integrations.stripeBody")}
         </p>
         {params.stripe && Object.hasOwn(STRIPE_RETURN, params.stripe) && (
           <p role="status" className={`mt-4 max-w-xl ${params.stripe === "active" ? "text-success" : "text-text"}`}>{t(STRIPE_RETURN[params.stripe])}</p>

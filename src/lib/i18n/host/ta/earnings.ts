@@ -80,4 +80,10 @@ export const earnings: Record<keyof typeof en, string> = {
   "earnings.pnl": "லாப நஷ்டம் (CSV)",
   "earnings.downloadsPaid": "GST பதிவேடு மற்றும் P&L டவுன்லோடுகள் {plans}-ல் கிடைக்கும்.",
   "earnings.soloAndDuo": "Solo மற்றும் Duo",
+  "earnings.commission": "Hourhand கமிஷன்",
+  "earnings.commissionHint": "தயாரிப்பு, கோர்ஸ் விற்பனைகளில், ரீஃபண்டுகள் கழித்து",
+  "earnings.commissionGst": "கமிஷன் மீதான GST",
+  "earnings.commissionGstHint": "Hourhand கமிஷனுக்கு விதிக்கப்பட்டது",
+  "earnings.afterCommission": "Hourhand கமிஷனுக்குப் பிறகு",
+  "earnings.afterCommissionHint": "நிகர வருமானம் − கமிஷன் − GST",
 };

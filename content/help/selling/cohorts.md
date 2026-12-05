@@ -9,7 +9,8 @@ A cohort is a set of live group sessions on fixed dates, like a four-week progra
 
 ## How it works
 - Guests join on the cohort's page at `hourhand.cloud/your-link/cohorts/cohort-name`. A place is free or has a price in rupees.
-- Charging needs a paid plan and a connected Razorpay account. Cohorts can't be paid through Stripe.
+- Charging needs a paid plan and a linked Razorpay account. Cohorts can't be paid through Stripe.
+- Paid sales go through Hourhand's Razorpay and are split at once: Hourhand keeps a commission of 10% of the first ₹5,000 of each sale and 6.5% of anything above, plus 18% GST on that commission, and the rest goes straight to your own linked Razorpay account. Before you can charge, Hourhand has to link your Razorpay account; contact Hourhand support. The price field shows the commission, the GST and what you get.
 - A cohort has 1 to 20 session dates, each 15 to 480 minutes long, and 1 to 500 seats.
 - While a guest pays, their seat is held for 30 minutes. If a payment lands after the last seat has gone, it's refunded in full by itself.
 - People who join get a private page with every date in their own time zone, the join link and your group link. They get a reminder a day before each session.
