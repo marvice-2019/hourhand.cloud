@@ -15,7 +15,7 @@ export const isHostId = (id: string) => UUID.test(id);
  * money later, as a refund doesn't give it back).
  */
 export type MoneyType = "sale" | "refund" | "deposit_kept" | "deposit_held" | "fee";
-export type MoneySource = "booking" | "package" | "deposit" | "membership" | "question" | "product";
+export type MoneySource = "booking" | "package" | "deposit" | "membership" | "question" | "product" | "cohort";
 
 export interface MoneyEntry {
   type: MoneyType;
@@ -111,6 +111,24 @@ export const MONEY_SOURCES: MoneySourceQuery[] = [
             'product:' || d.id::text as event_type_id, d.title as event_name, null::bigint as fee_minor, null::bigint as fee_tax_minor
           from product_orders o join digital_products d on d.id = o.product_id
           where o.host_id = $1 and o.price_minor > 0 and o.status = 'refunded' and o.refunded_at >= $2 and o.refunded_at < $3`,
+  },
+  {
+    // A paid cohort place (B31); each cohort is its own line. A payment refunded because the cohort was full never had a
+    // place (no paid_at), so it's neither a sale nor a refund.
+    type: "sale", source: "cohort",
+    sql: `select n.currency, n.price_minor::bigint as amount_minor, n.paid_at as at, lower(n.guest_email::text) as client_key, n.guest_name as client_name,
+            'cohort:' || c.id::text as event_type_id, c.title as event_name, null::bigint as fee_minor, null::bigint as fee_tax_minor
+          from cohort_enrolments n join cohorts c on c.id = n.cohort_id
+          where n.host_id = $1 and n.price_minor > 0 and n.paid_at is not null and n.status in ('paid', 'refund_pending', 'refunded')
+            and n.paid_at >= $2 and n.paid_at < $3`,
+  },
+  {
+    // A cohort place the host refunded, in the month they refunded it.
+    type: "refund", source: "cohort",
+    sql: `select n.currency, n.price_minor::bigint as amount_minor, n.refunded_at as at, lower(n.guest_email::text) as client_key, n.guest_name as client_name,
+            'cohort:' || c.id::text as event_type_id, c.title as event_name, null::bigint as fee_minor, null::bigint as fee_tax_minor
+          from cohort_enrolments n join cohorts c on c.id = n.cohort_id
+          where n.host_id = $1 and n.price_minor > 0 and n.paid_at is not null and n.status = 'refunded' and n.refunded_at >= $2 and n.refunded_at < $3`,
   },
   {
     type: "deposit_kept", source: "deposit",

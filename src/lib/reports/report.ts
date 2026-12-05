@@ -26,7 +26,9 @@ export interface CurrencyTotals {
   questionsMinor: number;
   /** Digital products sold (B20). */
   productsMinor: number;
-  /** bookings + packages + memberships + questions + products: what came in for sales. */
+  /** Cohort places sold (B31). */
+  cohortsMinor: number;
+  /** bookings + packages + memberships + questions + products + cohorts: what came in for sales. */
   grossMinor: number;
   /** Prices paid back. */
   refundsMinor: number;
@@ -101,16 +103,17 @@ function totalsFor(currency: string, entries: MoneyEntry[]): CurrencyTotals {
   const membershipsMinor = sum((e) => e.type === "sale" && e.source === "membership");
   const questionsMinor = sum((e) => e.type === "sale" && e.source === "question");
   const productsMinor = sum((e) => e.type === "sale" && e.source === "product");
+  const cohortsMinor = sum((e) => e.type === "sale" && e.source === "cohort");
   const refundsMinor = sum((e) => e.type === "refund");
   const depositsKeptMinor = sum((e) => e.type === "deposit_kept");
-  const grossMinor = bookingsMinor + packagesMinor + membershipsMinor + questionsMinor + productsMinor;
+  const grossMinor = bookingsMinor + packagesMinor + membershipsMinor + questionsMinor + productsMinor + cohortsMinor;
   const netSalesMinor = grossMinor - refundsMinor;
   const fees = entries.filter((e) => e.type === "fee");
   // Only income whose real fee isn't in yet is estimated, so a fee is never counted twice.
   const unknown = entries.filter((e) => (e.type === "sale" || e.type === "deposit_kept") && e.feeMinor === null);
   const unknownMinor = unknown.reduce((s, e) => s + e.amountMinor, 0);
   return {
-    currency, bookingsMinor, packagesMinor, membershipsMinor, questionsMinor, productsMinor, grossMinor, refundsMinor, netSalesMinor, depositsKeptMinor,
+    currency, bookingsMinor, packagesMinor, membershipsMinor, questionsMinor, productsMinor, cohortsMinor, grossMinor, refundsMinor, netSalesMinor, depositsKeptMinor,
     netIncomeMinor: netSalesMinor + depositsKeptMinor, depositsHeldMinor: sum((e) => e.type === "deposit_held"),
     feesReportedMinor: fees.length ? fees.reduce((s, e) => s + e.amountMinor, 0) : null,
     feeTaxReportedMinor: fees.length ? fees.reduce((s, e) => s + (e.feeTaxMinor ?? 0), 0) : null,
@@ -198,7 +201,7 @@ export function summarize({ period, now, money, sessions, documents, trendFrom }
     if (e.type === "deposit_kept") l.depositsKeptMinor += e.amountMinor;
     else if (e.source === "package") l.packagesMinor += sign * e.amountMinor;
     else if (e.source === "membership") l.membershipsMinor += sign * e.amountMinor;
-    else if (e.source === "question" || e.source === "product") l.otherMinor += sign * e.amountMinor;
+    else if (e.source === "question" || e.source === "product" || e.source === "cohort") l.otherMinor += sign * e.amountMinor;
     else l.bookingsMinor += sign * e.amountMinor;
   }
   const shown = new Map<string, number>();
