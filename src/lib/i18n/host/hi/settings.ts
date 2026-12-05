@@ -2,7 +2,7 @@
 import type { settings as en } from "../en/settings";
 export const settings: Record<keyof typeof en, string> = {
   "settings.title": "सेटिंग्स",
-  "settings.intro": "अपना नाम, बुकिंग पेज का पता, टाइम ज़ोन और समय का फ़ॉर्मैट बदलें।",
+  "settings.intro": "थीम और भाषाएँ चुनें, फ़ोन अलर्ट और बुकिंग सहायक चालू करें, सभी डिवाइस से साइन आउट करें या अपना अकाउंट डिलीट करें।",
   "settings.eventTypes": "इवेंट टाइप",
   "settings.appearance": "दिखावट",
   "settings.appearanceIntro": "रात में डार्क मोड आँखों के लिए आरामदायक होता है। डिवाइस चुनने पर आपके फ़ोन या कंप्यूटर की सेटिंग लागू होती है।",

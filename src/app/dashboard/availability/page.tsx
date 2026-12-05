@@ -6,7 +6,7 @@ import { focusRing } from "@/components/ui/focus";
 import { todayIn } from "@/lib/availability";
 import { store, type Interval } from "@/lib/data";
 import { blockHolidaysAction, deleteDateOverrideAction, deleteScheduleAction, duplicateScheduleAction, makeDefaultScheduleAction } from "./actions";
-import { upcomingHolidays } from "@/lib/holidays";
+import { missingHolidayYear, upcomingHolidays } from "@/lib/holidays";
 import { requireHost } from "@/lib/auth/session";
 import { authEnabled } from "@/lib/auth/auth";
 import { scheduleLimit } from "@/lib/billing/account";
@@ -63,6 +63,7 @@ export default async function AvailabilityPage({ searchParams }: { searchParams:
   overrides.sort((a, b) => a.date.localeCompare(b.date));
   const daysOff = new Set(overrides.filter((o) => o.intervals.length === 0).map((o) => o.date));
   const holidays = upcomingHolidays(today);
+  const missingYear = missingHolidayYear(today);
 
   return (
     <div className="space-y-8">
@@ -231,6 +232,9 @@ export default async function AvailabilityPage({ searchParams }: { searchParams:
               {several && <div className="mt-2"><ScopeChoice scheduleName={schedule.name} /></div>}
               <div className="mt-3"><Button type="submit">{t("availability.blockTicked")}</Button></div>
             </form>
+          )}
+          {missingYear !== null && (
+            <p className="mt-3 max-w-xl text-sm text-text-muted">{t("availability.holidaysYearMissing", { year: String(missingYear) })}</p>
           )}
         </section>
       </Card>

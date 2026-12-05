@@ -48,6 +48,17 @@ export function upcomingHolidays(today: string, list: readonly Holiday[] = GAZET
   return list.filter((h) => h.date >= today && h.date <= yearAhead).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/**
+ * The first year inside the coming twelve months (from `today`) that the list doesn't cover yet, or null when it covers
+ * them all. India publishes each year's list in the middle of the year before, so the dashboard says which year is
+ * missing instead of quietly showing a short list.
+ */
+export function missingHolidayYear(today: string, list: readonly Holiday[] = GAZETTED_HOLIDAYS): number | null {
+  const lastYear = list.reduce((y, h) => Math.max(y, Number(h.date.slice(0, 4))), 0);
+  const yearAhead = Number(today.slice(0, 4)) + 1;
+  return lastYear < yearAhead ? Math.max(lastYear + 1, Number(today.slice(0, 4))) : null;
+}
+
 /** Which of `picked` are real upcoming holiday dates: anything else from the form is ignored, never blocked. */
 export function pickHolidayDates(picked: string[], today: string): string[] {
   const allowed = new Set(upcomingHolidays(today).map((h) => h.date));

@@ -25,6 +25,7 @@ export const integrations: Record<keyof typeof en, string> = {
   "integrations.errorStripeConnected": "Stripe कनेक्ट है। आप एक समय में एक ही प्रोवाइडर से पेमेंट ले सकते हैं: पहले Stripe डिस्कनेक्ट करें।",
   "integrations.stripeTitle": "Stripe · बुकिंग के समय पेमेंट लें (भारत के बाहर)",
   "integrations.stripeBodyNoCut": "भारत के बाहर के होस्ट के लिए। पेमेंट सीधे आपके अपने Stripe अकाउंट में, उसी की करेंसी में जाता है; Hourhand आपका पैसा कभी अपने पास नहीं रखता और कोई कमीशन नहीं लेता। मेहमानों को रसीद Stripe भेजता है।",
+  "integrations.stripeBodySplit": "भारत के बाहर के होस्ट के लिए। पेमेंट सीधे आपके अपने Stripe अकाउंट में, उसी की करेंसी में जाता है। हर पेमेंट से Hourhand तय किया गया {percent}% कमीशन Stripe फ़ीस के रूप में रखता है। मेहमानों को रसीद Stripe भेजता है।",
   "integrations.stripeBody": "भारत के बाहर के होस्ट के लिए। पेमेंट सीधे आपके अपने Stripe अकाउंट में, उसी की करेंसी में जाता है; Hourhand आपका पैसा कभी अपने पास नहीं रखता। मेहमानों को रसीद Stripe भेजता है।",
   "integrations.stripeReturnActive": "Stripe कनेक्ट हो गया। अब मेहमानों का पेमेंट आपके Stripe अकाउंट में आएगा।",
   "integrations.stripeReturnPending": "आप Stripe से वापस आ गए हैं, पर सेटअप अभी पूरा नहीं हुआ। जब तैयार हों तब आगे बढ़ें; पूरा होने तक कोई पैसा नहीं कटेगा।",
