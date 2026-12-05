@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "./ui/Button";
 import { useHostI18n } from "./HostI18nProvider";
+import { alertsPromptSlot } from "./promptSlot";
 
 const DISMISSED = "hh-install-dismissed";
 
@@ -37,6 +38,8 @@ export function PwaInstall() {
   // False on the server and during hydration, so the markup matches.
   const eligible = useSyncExternalStore(noSubscribe, () => !dismissedBefore() && !installedAlready(), () => false);
   const iosHint = useSyncExternalStore(noSubscribe, iosSafariBrowser, () => false);
+  // One prompt at a time: the phone-alerts prompt (which on iPhone also asks for the Home Screen) goes first.
+  const alertsUp = useSyncExternalStore(alertsPromptSlot.subscribe, alertsPromptSlot.showing, alertsPromptSlot.showingOnServer);
 
   useEffect(() => {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -48,7 +51,7 @@ export function PwaInstall() {
     return () => window.removeEventListener("beforeinstallprompt", onPrompt);
   }, []);
 
-  if (closed || !eligible || (!prompt && !iosHint)) return null;
+  if (closed || alertsUp || !eligible || (!prompt && !iosHint)) return null;
 
   const dismiss = () => {
     try {

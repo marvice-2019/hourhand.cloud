@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { sendTestPushAlert, turnOffPushAlerts, turnOnPushAlerts, type PushActionResult } from "@/app/dashboard/settings/push-actions";
+import { currentSubscription, deviceName, needsInstall, pushSupported, turnOnThisDevice } from "./pushDevice";
 
 // The Settings card's controls for phone alerts on this one device. The server keeps one row per device
 // (src/lib/push); this asks the browser for permission and a push address, and hands it over.
@@ -14,32 +15,6 @@ export interface PhoneAlertsLabels {
 
 type State = "checking" | "unsupported" | "install" | "blocked" | "off" | "on";
 
-/** The VAPID public key as the bytes pushManager.subscribe wants. */
-function keyBytes(base64url: string): Uint8Array {
-  const raw = atob(base64url.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(base64url.length / 4) * 4, "="));
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
-}
-
-/** "Chrome on Android": enough for the host to tell their devices apart. Never sent anywhere but our own server. */
-function deviceName(): string {
-  const ua = navigator.userAgent;
-  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser"; // i18n-ignore: not copy
-  const os = /Android/.test(ua) ? "Android" : /iPhone|iPad|iPod/.test(ua) ? "iOS" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : ""; // i18n-ignore: not copy
-  return os ? `${browser} on ${os}` : browser; // i18n-ignore: not copy
-}
-
-/** iPhone and iPad only allow alerts for a site added to the Home Screen and opened from there. */
-function needsInstall(): boolean {
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  return ios && !standalone;
-}
-
-async function registration(): Promise<ServiceWorkerRegistration> {
-  await navigator.serviceWorker.register("/sw.js");
-  return navigator.serviceWorker.ready;
-}
-
 export function PhoneAlerts({ publicKey, initialDevices, labels }: { publicKey: string; initialDevices: number; labels: PhoneAlertsLabels }) {
   const [state, setState] = useState<State>("checking");
   const [devices, setDevices] = useState(initialDevices);
@@ -49,12 +24,12 @@ export function PhoneAlerts({ publicKey, initialDevices, labels }: { publicKey: 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) { // i18n-ignore: not copy
+      if (!pushSupported()) {
         if (!cancelled) setState(needsInstall() ? "install" : "unsupported");
         return;
       }
       if (Notification.permission === "denied") { if (!cancelled) setState("blocked"); return; }
-      const sub = await (await registration()).pushManager.getSubscription();
+      const sub = await currentSubscription();
       if (cancelled) return;
       setState(sub && Notification.permission === "granted" ? "on" : "off");
       // Already on here: save it again, in case the server dropped it or the push address changed.
@@ -74,19 +49,10 @@ export function PhoneAlerts({ publicKey, initialDevices, labels }: { publicKey: 
   const turnOn = async () => {
     setBusy(true); setNote(null);
     try {
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") { setState(permission === "denied" ? "blocked" : "off"); return; }
-      const reg = await registration();
-      // A subscription made with an older key can't be reused: drop it and make a new one.
-      const old = await reg.pushManager.getSubscription();
-      if (old) await old.unsubscribe();
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) as BufferSource });
-      const res = await turnOnPushAlerts(sub.toJSON(), deviceName());
-      if (res.ok) setState("on");
-      else await sub.unsubscribe();
-      done(res);
-    } catch {
-      setNote({ ok: false, text: labels.error });
+      const res = await turnOnThisDevice(publicKey);
+      if (res.ok) { setState("on"); setDevices(res.devices); }
+      else if (res.reason === "denied") setState("blocked");
+      else if (res.reason === "failed") setNote({ ok: false, text: labels.error });
     } finally {
       setBusy(false);
     }
@@ -95,7 +61,7 @@ export function PhoneAlerts({ publicKey, initialDevices, labels }: { publicKey: 
   const turnOff = async () => {
     setBusy(true); setNote(null);
     try {
-      const sub = await (await registration()).pushManager.getSubscription();
+      const sub = await currentSubscription();
       if (sub) await sub.unsubscribe();
       done(await turnOffPushAlerts(sub?.endpoint ?? ""));
       setState("off");
