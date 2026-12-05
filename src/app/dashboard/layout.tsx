@@ -19,9 +19,10 @@ import { HostI18nProvider } from "@/components/HostI18nProvider";
 import { getHostI18n } from "@/lib/i18n/host/server";
 import { pendingPracticeInvite } from "@/lib/clinic/practices";
 import { reviewStatusOf } from "@/lib/admin/review";
+import { SUPPORT_EMAIL } from "@/lib/support";
 
-/** Where a host whose account isn't approved writes: the grievance contact on the privacy page. */
-const REVIEW_CONTACT = "Yuvarajgs@marvice.in";
+/** Where a host whose account isn't approved writes: the support address the help centre and the site give. */
+const REVIEW_CONTACT = SUPPORT_EMAIL;
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   await connection(); // render per request: the sync light shows minutes since the last check

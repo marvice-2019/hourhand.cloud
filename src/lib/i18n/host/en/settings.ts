@@ -1,7 +1,7 @@
 // Host dashboard words: settings. English is the source; see docs/i18n-host.md.
 export const settings = {
   "settings.title": "Settings",
-  "settings.intro": "Change your name, booking page address, time zone and time format.",
+  "settings.intro": "Choose your theme and languages, turn on phone alerts and booking helpers, sign out everywhere, or delete your account.",
   "settings.eventTypes": "Event types",
   "settings.appearance": "Appearance",
   "settings.appearanceIntro": "Dark mode is easier on the eyes at night. Device follows your phone or computer setting.",

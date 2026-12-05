@@ -54,6 +54,7 @@ export const availability = {
   "availability.holidaysTitle": "Holidays",
   "availability.holidaysIntro":
     "India's gazetted holidays for the next year. Tick the ones you take off and nobody can book you on them. Dates marked * follow the moon and can move by a day. For Pongal, Onam, Ugadi and other regional festivals, use “Add an override” above.",
+  "availability.holidaysYearMissing": "India hasn't published its {year} holiday list yet, so those dates aren't here. Block them with “Block a stretch of days” for now.",
   "availability.noHolidays": "No holiday dates loaded for the coming year yet.",
   "availability.alreadyOff": "already a day off",
   "availability.alreadyOffHere": "already a day off here",
