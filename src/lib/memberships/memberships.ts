@@ -297,8 +297,11 @@ export async function startMembership(
 
   // Locked while the subscription is made, so a concurrent repeat waits and then reuses it.
   const made = await inTx(pool, async (client) => {
-    const { rows: [locked] } = await client.query("select provider_subscription_id, short_url from memberships where id = $1 for update", [row.id]);
+    const { rows: [locked] } = await client.query(
+      "select m.status, m.provider_subscription_id, m.short_url, u.deleted_at from memberships m join users u on u.id = m.host_id where m.id = $1 for update of m", [row.id]);
     if (locked.provider_subscription_id) return { id: locked.provider_subscription_id as string, shortUrl: locked.short_url as string | null };
+    // The host closed their account since the plan was checked, or closing already stopped this row: nothing is made.
+    if (locked.deleted_at || locked.status !== "created") throw new NotFoundError("Membership plan");
     let sub;
     try {
       // The row's own first month (a repeat keeps what the first request stored), never the browser's.
@@ -372,7 +375,8 @@ export async function checkMovedMembershipCredit(client: Client, newBookingId: s
 
 // ---------- Provider events ----------
 
-export type MembershipMail = "joined" | "renewed" | "payment_failed" | "halted" | "cancel_requested" | "ended";
+/** host_closed: the client's membership stopped because the host closed their Hourhand account (client email only). */
+export type MembershipMail = "joined" | "renewed" | "payment_failed" | "halted" | "cancel_requested" | "ended" | "host_closed";
 
 async function queueMail(client: Client, m: { id: string; host_id: string; guest_email: string; host_email: string }, what: MembershipMail, ref: string, now: Date, to: ("guest" | "host")[]): Promise<void> {
   for (const who of to) {
@@ -534,4 +538,83 @@ export async function cancelMembership(deps: { pool: pg.Pool; provider: Membersh
   });
   kickJobs();
   return outcome;
+}
+
+/** Statuses after which a subscription never charges again. */
+const ENDED: MembershipStatus[] = ["cancelled", "completed", "expired"];
+
+/**
+ * Stops one membership renewing because its host is closing their Hourhand account. An active membership runs to the
+ * end of its paid month (the provider cancels at cycle end), unless `immediately`. Every other one (not yet paid, a
+ * failed renewal the provider is still retrying, on hold, paused) is cancelled at the provider now, so no charge is tried
+ * again. When the provider refuses because the subscription has already ended there (cancelled in its dashboard, or a
+ * webhook that never arrived), the row is brought in line instead. Only the client is emailed, once, saying the host
+ * closed their account. Nothing is refunded. A refusal for any other reason is a MembershipProviderError, and nothing
+ * changes here.
+ *
+ * The row is locked before anything is decided, and held while the provider is called, as startMembership holds a
+ * created row while it makes the subscription: a subscription made at the same moment is either stored before this
+ * reads the row (and is cancelled here) or never made (startMembership then finds the row cancelled).
+ */
+export async function stopMembershipForClose(
+  deps: { pool: pg.Pool; provider: MembershipProvider }, membershipId: string, now: Date, opts: { immediately?: boolean } = {},
+): Promise<"stopping" | "stopped" | "already"> {
+  const { pool, provider } = deps;
+  const outcome = await inTx(pool, async (client) => {
+    const { rows: [m] } = await client.query(
+      `select m.id, m.host_id, m.guest_email, m.status, m.cancel_at_period_end, m.provider_subscription_id, u.email as host_email
+       from memberships m join users u on u.id = m.host_id where m.id = $1 for update of m`, [membershipId]);
+    if (!m) throw new NotFoundError("Membership");
+    if (m.cancel_at_period_end || ENDED.includes(m.status)) return "already" as const;
+    const atPeriodEnd = m.status === "active" && !opts.immediately;
+    // The provider's own status when the subscription had already ended there.
+    let endedAs: MembershipStatus | null = null;
+    if (m.provider_subscription_id) {
+      try {
+        await provider.cancel(m.provider_subscription_id, atPeriodEnd);
+      } catch (error) {
+        if (!(error instanceof BillingApiError) || error.retryable) throw providerError("Membership could not be cancelled", error);
+        let status: MembershipStatus;
+        try {
+          ({ status } = await provider.get(m.provider_subscription_id));
+        } catch (getError) {
+          throw providerError("Membership could not be checked", getError);
+        }
+        if (!ENDED.includes(status)) throw providerError("Membership could not be cancelled", error);
+        endedAs = status;
+      }
+    }
+    if (endedAs) {
+      // As the provider's cancelled/completed webhook would have set it.
+      await client.query("update memberships set status = $2, status_event_at = $3, ended_at = coalesce(ended_at, $3), updated_at = $3 where id = $1", [m.id, endedAs, now]);
+    } else if (atPeriodEnd) {
+      await client.query("update memberships set cancel_at_period_end = true, cancel_requested_at = $2, updated_at = $2 where id = $1", [m.id, now]);
+    } else {
+      await client.query(
+        "update memberships set status = 'cancelled', status_event_at = $2, cancel_requested_at = $2, ended_at = $2, updated_at = $2 where id = $1", [m.id, now]);
+    }
+    await queueMail(client, m, "host_closed", m.id, now, ["guest"]);
+    return atPeriodEnd && !endedAs ? "stopping" as const : "stopped" as const;
+  });
+  if (outcome !== "already") kickJobs();
+  return outcome;
+}
+
+/**
+ * The backstop for a membership the close never saw (one started while the host was closing their account): a provider
+ * event for a subscription whose host has closed their account, and that would still renew, cancels it at the provider
+ * now with the host's stored keys, and the client gets the host_closed email once. "no_provider" when the keys are gone.
+ */
+export async function stopIfHostClosed(
+  deps: { pool: pg.Pool; providerFor: (hostId: string) => Promise<MembershipProvider | null> }, hostId: string, subscriptionId: string, now: Date,
+): Promise<"none" | "no_provider" | "stopped" | "already"> {
+  const { rows: [m] } = await deps.pool.query(
+    `select m.id from memberships m join users u on u.id = m.host_id
+     where m.host_id = $1 and m.provider_subscription_id = $2 and u.deleted_at is not null
+       and m.status not in ('cancelled', 'completed', 'expired') and not m.cancel_at_period_end`, [hostId, subscriptionId]);
+  if (!m) return "none";
+  const provider = await deps.providerFor(hostId);
+  if (!provider) return "no_provider";
+  const r = await stopMembershipForClose({ pool: deps.pool, provider }, m.id, now, { immediately: true });
+  return r === "already" ? "already" : "stopped";
 }

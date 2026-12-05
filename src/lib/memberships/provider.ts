@@ -29,6 +29,8 @@ export interface MembershipProvider {
   }): Promise<ProviderSubscription>;
   /** atPeriodEnd: stop renewing and end when the paid month runs out; otherwise end now. */
   cancel(subscriptionId: string, atPeriodEnd: boolean): Promise<ProviderSubscription>;
+  /** The subscription as the provider has it now. */
+  get(subscriptionId: string): Promise<ProviderSubscription>;
 }
 
 /** What a webhook means for a membership, whatever the provider. */
@@ -85,6 +87,9 @@ export function razorpayMembershipProvider(auth: HostRazorpayAuth, opts: { baseU
     },
     async cancel(id, atPeriodEnd) {
       return toSub(await call("POST", `/subscriptions/${encodeURIComponent(id)}/cancel`, { cancel_at_cycle_end: atPeriodEnd }));
+    },
+    async get(id) {
+      return toSub(await call("GET", `/subscriptions/${encodeURIComponent(id)}`));
     },
   };
 }

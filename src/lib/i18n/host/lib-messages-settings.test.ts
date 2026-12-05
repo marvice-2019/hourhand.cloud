@@ -6,7 +6,7 @@ import { decode } from "./lib-messages";
 
 // Same map as src/components/DeleteAccountForm.tsx.
 const KEYS: Record<keyof typeof DELETE_ACCOUNT_MESSAGES, HostKey> = {
-  demo: "settings.errDeleteDemo", email: "settings.errDeleteEmail", phone: "settings.errDeletePhone", plan: "settings.errDeletePlan",
+  demo: "settings.errDeleteDemo", email: "settings.errDeleteEmail", phone: "settings.errDeletePhone", plan: "settings.errDeletePlan", memberships: "settings.errDeleteMemberships", membershipsNoRazorpay: "settings.errDeleteMembershipsNoRazorpay",
 };
 
 describe("delete account messages", () => {

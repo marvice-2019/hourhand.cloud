@@ -7,6 +7,8 @@ import { cancelRenewalBeforeClose } from "@/lib/billing/account";
 import { cancelAddonRenewalsBeforeClose } from "@/lib/billing/addons";
 import { store } from "@/lib/data";
 import { getPool } from "@/lib/data/pg-store";
+import { cancelMembershipsBeforeClose } from "@/lib/memberships/handlers";
+import { requestMembershipDeps } from "@/lib/memberships/request-deps";
 import { DELETE_ACCOUNT_MESSAGES } from "./delete-account-messages";
 import { isPhonePlaceholderEmail, normalizePhone } from "./phone";
 import { requireUser } from "./session";
@@ -20,8 +22,8 @@ export type DeleteAccountState = { error?: string };
 
 /**
  * Closes the signed-in host's account after they type their email to confirm. Their links stop working at once,
- * upcoming bookings are cancelled, a paid plan stops renewing (nothing is refunded), every session ends, and the data
- * is purged 30 days later.
+ * upcoming bookings are cancelled, a paid plan and their clients' memberships stop renewing (nothing is refunded), every
+ * session ends, and the data is purged 30 days later.
  */
 export async function deleteMyAccount(_prev: DeleteAccountState, form: FormData): Promise<DeleteAccountState> {
   const user = await requireUser();
@@ -37,6 +39,11 @@ export async function deleteMyAccount(_prev: DeleteAccountState, form: FormData)
   const plan = await cancelRenewalBeforeClose(pool, user.id);
   if (plan === "failed") return { error: DELETE_ACCOUNT_MESSAGES.plan };
   if (await cancelAddonRenewalsBeforeClose(pool, user.id) === "failed") return { error: DELETE_ACCOUNT_MESSAGES.plan };
+  // Clients' memberships renew on the host's own Razorpay account: they stop too, so no client is charged by a closed
+  // account. Nothing is refunded. Without Razorpay connected they can't be stopped from here, so the account stays open.
+  const memberships = await cancelMembershipsBeforeClose(pool, requestMembershipDeps(), user.id, new Date());
+  if (memberships === "failed") return { error: DELETE_ACCOUNT_MESSAGES.memberships };
+  if (memberships === "no_razorpay") return { error: DELETE_ACCOUNT_MESSAGES.membershipsNoRazorpay };
   await store.deleteAccount(user.id);
   redirect("/sign-in?closed=1");
 }

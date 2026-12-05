@@ -2,7 +2,7 @@
 // database <name>_mbr, dropped and recreated on every run). The parts that need no database run always.
 import { createHmac, randomBytes } from "node:crypto";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { migrate } from "../../../scripts/migrate";
 import { seed } from "../../../scripts/seed";
 import { LIMITS, type Plan } from "../billing/plans";
@@ -12,11 +12,11 @@ import { processDueNotifications } from "../jobs/worker";
 import type { Mail } from "../mail/mailer";
 import { handleCancel } from "../manage";
 import { keyPairAuth } from "../payments/host-razorpay";
-import { handleCancelMembership, handleJoin, membershipsAllowed, type MembershipDeps } from "./handlers";
+import { cancelMembershipsBeforeClose, handleCancelMembership, handleJoin, membershipsAllowed, type MembershipDeps } from "./handlers";
 import {
-  createMembershipPlan, creditsLeft, membershipByToken, startMembership, validatePlanForm, type MembershipPlan, type PlanInput,
+  createMembershipPlan, creditsLeft, membershipByToken, startMembership, stopMembershipForClose, validatePlanForm, type MembershipPlan, type PlanInput,
 } from "./memberships";
-import { parseRazorpayMembershipEvent, razorpayMembershipProvider } from "./provider";
+import { parseRazorpayMembershipEvent, razorpayMembershipProvider, type MembershipProvider } from "./provider";
 import { handleMembershipWebhook, webhookSecret } from "./webhook";
 import { eraseClient, exportClient } from "../privacy/rights";
 import { createCampaign, createCoupon, validateCampaignForm, validateCouponForm } from "../offers/manage";
@@ -27,9 +27,16 @@ const BASE = process.env.TEST_DATABASE_URL;
 const DAY = 86_400_000;
 const auth = keyPairAuth("rzp_test_abcdefgh12", "k");
 
-/** Razorpay's plans and subscriptions endpoints, recording every call. */
+/**
+ * Razorpay's plans and subscriptions endpoints, recording every call. Like Razorpay, it refuses (400) to cancel a
+ * subscription that has already ended. failFor makes one subscription's cancel fail as if Razorpay were down (503);
+ * refuse makes it refuse one that is still live (400).
+ */
 function fakeRazorpay() {
-  const state = { plans: [] as Record<string, unknown>[], subs: new Map<string, Record<string, unknown>>(), cancels: [] as { id: string; atCycleEnd: boolean }[], fail: false };
+  const state = {
+    plans: [] as Record<string, unknown>[], subs: new Map<string, Record<string, unknown>>(), cancels: [] as { id: string; atCycleEnd: boolean }[], fail: false,
+    failFor: new Set<string>(), refuse: new Set<string>(),
+  };
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   const fetchImpl = (async (url: string, init: RequestInit) => {
     if (state.fail) return json({ error: { code: "SERVER_ERROR", description: "down" } }, 503);
@@ -46,10 +53,19 @@ function fakeRazorpay() {
       state.subs.set(id, sub);
       return json(sub);
     }
+    const g = /^\/v1\/subscriptions\/([^/]+)$/.exec(path);
+    if (g && init.method === "GET") {
+      const sub = state.subs.get(decodeURIComponent(g[1]));
+      return sub ? json(sub) : json({ error: { code: "BAD_REQUEST_ERROR", description: "no such subscription" } }, 400);
+    }
     const c = /^\/v1\/subscriptions\/([^/]+)\/cancel$/.exec(path);
     if (c && init.method === "POST") {
       const sub = state.subs.get(decodeURIComponent(c[1]));
       if (!sub) return json({ error: { code: "BAD_REQUEST_ERROR", description: "no such subscription" } }, 400);
+      if (state.failFor.has(sub.id as string)) return json({ error: { code: "SERVER_ERROR", description: "down" } }, 503);
+      if (state.refuse.has(sub.id as string) || ["cancelled", "completed", "expired"].includes(sub.status as string)) {
+        return json({ error: { code: "BAD_REQUEST_ERROR", description: "Subscription is not cancellable in its current status" } }, 400);
+      }
       state.cancels.push({ id: sub.id as string, atCycleEnd: body.cancel_at_cycle_end === true });
       if (!body.cancel_at_cycle_end) sub.status = "cancelled";
       return json(sub);
@@ -133,11 +149,11 @@ describe.skipIf(!BASE)("memberships (Postgres)", () => {
   const person = () => ({ name: "Kavya", email: `kavya${++n}@example.in`, phone: null, idempotencyKey: `mb-key-${n}-${Math.random()}` });
 
   /** Delivers a webhook body to the host's endpoint, signed with their secret unless told otherwise. */
-  async function deliver(body: Record<string, unknown>, opts: { eventId?: string; signWith?: string; now?: Date } = {}) {
+  async function deliver(body: Record<string, unknown>, opts: { eventId?: string; signWith?: string; now?: Date; provider?: MembershipProvider } = {}) {
     const raw = JSON.stringify(body);
     const sig = createHmac("sha256", opts.signWith ?? secret).update(raw).digest("hex");
     const headers = new Headers({ "x-razorpay-signature": sig, "x-razorpay-event-id": opts.eventId ?? `evt_${Math.random().toString(36).slice(2)}` });
-    return handleMembershipWebhook(pool, key, priya.id, raw, headers, opts.now ?? new Date());
+    return handleMembershipWebhook(pool, key, priya.id, raw, headers, opts.now ?? new Date(), async () => opts.provider ?? null);
   }
   const unix = (d: Date) => Math.floor(d.getTime() / 1000);
   const subEvent = (event: string, subId: string, status: string, start: Date, at = new Date(), payment?: Record<string, unknown>) => ({
@@ -396,7 +412,7 @@ describe.skipIf(!BASE)("memberships (Postgres)", () => {
 
   it("an unknown host or one with no secret gets 404, and another host's subscription is ignored", async () => {
     const headers = new Headers({ "x-razorpay-signature": "00" });
-    expect(await handleMembershipWebhook(pool, key, "6f1c2d3e-0000-4000-8000-000000000001", "{}", headers, new Date())).toMatchObject({ status: 404 });
+    expect(await handleMembershipWebhook(pool, key, "6f1c2d3e-0000-4000-8000-000000000001", "{}", headers, new Date(), async () => null)).toMatchObject({ status: 404 });
     expect(await deliver(charge("sub_not_ours", new Date()))).toMatchObject({ status: 200, body: { outcome: "ignored" } });
   });
 
@@ -525,6 +541,241 @@ describe.skipIf(!BASE)("memberships (Postgres)", () => {
       expect(r).toMatchObject({ status: 400, body: { error: "coupon_invalid", fields: { couponCode: expect.any(String) } } });
       expect(fake.state.subs.size).toBe(0);
       expect((await pool.query("select count(*)::int as n from memberships where idempotency_key = $1", [`join-bad-${n}-key`])).rows[0].n).toBe(0);
+    });
+  });
+  describe("closing the host's account", () => {
+    /** Every membership of the host that would still renew. */
+    const renewing = async () => (await pool.query(
+      "select id from memberships where host_id = $1 and status not in ('cancelled', 'completed', 'expired') and not cancel_at_period_end", [priya.id])).rows;
+    const closeMail = async (token: string) => (await pool.query(
+      "select kind, dedupe_key from notifications where dedupe_key like $1 order by kind", [`membership:${(await membershipByToken(pool, token))!.id}:%`])).rows;
+    /** A fake that also knows the subscriptions of members from earlier tests (still live, as far as it knows). */
+    async function fakeWithEarlier() {
+      const fake = fakeRazorpay();
+      const { rows } = await pool.query("select provider_subscription_id as id from memberships where host_id = $1 and provider_subscription_id is not null", [priya.id]);
+      for (const r of rows) fake.state.subs.set(r.id, { id: r.id, status: "active" });
+      return fake;
+    }
+    const paid = async (subId: string) => { const start = new Date(Date.now() - 5 * DAY); await deliver(charge(subId, start, 600_000, start), { now: start }); };
+
+    it("stops every membership: active ones at the end of the paid month, the rest at Razorpay now; only the client is emailed", async () => {
+      const fake = await fakeWithEarlier();
+      const plan = await createMembershipPlan({ pool, provider: fake.provider }, priya.id, input());
+      const a = await joined(plan, fake), b = await joined(plan, fake);
+      const created = await joined(plan, fake), authenticated = await joined(plan, fake), pending = await joined(plan, fake), halted = await joined(plan, fake);
+      await paid(a.subId);
+      await paid(b.subId);
+      await deliver(subEvent("subscription.authenticated", authenticated.subId, "authenticated", new Date()));
+      await paid(pending.subId);
+      await deliver(subEvent("subscription.pending", pending.subId, "pending", new Date()));
+      await paid(halted.subId);
+      await deliver(subEvent("subscription.halted", halted.subId, "halted", new Date()));
+      expect((await membershipByToken(pool, created.token))!.status).toBe("created");
+      expect((await membershipByToken(pool, authenticated.token))!.status).toBe("authenticated");
+      expect((await membershipByToken(pool, pending.token))!.status).toBe("pending");
+
+      // Razorpay down for everything: nothing changes here, and the account can't close.
+      fake.state.fail = true;
+      expect(await cancelMembershipsBeforeClose(pool, deps(fake), priya.id, new Date())).toBe("failed");
+      expect(await membershipByToken(pool, a.token)).toMatchObject({ status: "active", cancelAtPeriodEnd: false });
+      fake.state.fail = false;
+
+      // One member's cancel fails: every other member is still stopped, and the result is still "failed".
+      fake.state.failFor.add(a.subId);
+      expect(await cancelMembershipsBeforeClose(pool, deps(fake), priya.id, new Date())).toBe("failed");
+      expect(await membershipByToken(pool, a.token)).toMatchObject({ status: "active", cancelAtPeriodEnd: false });
+      expect(await membershipByToken(pool, b.token)).toMatchObject({ status: "active", cancelAtPeriodEnd: true });
+      expect((await renewing()).map((r) => r.id)).toEqual([(await membershipByToken(pool, a.token))!.id]);
+      fake.state.failFor.clear();
+
+      expect(await cancelMembershipsBeforeClose(pool, deps(fake), priya.id, new Date())).toBe("cancelled");
+      for (const m of [a, b]) {
+        expect(await membershipByToken(pool, m.token)).toMatchObject({ status: "active", cancelAtPeriodEnd: true });
+        expect(fake.state.cancels).toContainEqual({ id: m.subId, atCycleEnd: true });
+      }
+      // Not yet paid, or a renewal Razorpay is still retrying, or on hold: cancelled at Razorpay now, so no charge is tried again.
+      for (const m of [created, authenticated, pending, halted]) {
+        expect(await membershipByToken(pool, m.token)).toMatchObject({ status: "cancelled", endedAt: expect.any(Date) });
+        expect(fake.state.cancels).toContainEqual({ id: m.subId, atCycleEnd: false });
+        expect(fake.state.cancels).not.toContainEqual({ id: m.subId, atCycleEnd: true });
+      }
+      for (const m of [a, b, created, authenticated, pending, halted]) {
+        // The client hears the host closed their account; the host, who is leaving, gets nothing.
+        const mail = (await closeMail(m.token)).filter((r) => !/:(joined|renewed|payment_failed|halted):/.test(r.dedupe_key));
+        expect(mail.map((r) => r.kind)).toEqual(["membership_guest"]);
+        expect(mail[0].dedupe_key).toMatch(/:host_closed:.*:guest$/);
+      }
+      expect(await renewing()).toEqual([]);
+      expect(await cancelMembershipsBeforeClose(pool, deps(fake), priya.id, new Date())).toBe("nothing");
+    });
+
+    it("emails the client that the host closed their account, with nothing left to book", async () => {
+      const fake = await fakeWithEarlier();
+      const plan = await createMembershipPlan({ pool, provider: fake.provider }, priya.id, input());
+      const a = await joined(plan, fake);
+      await paid(a.subId);
+      // Earlier members' emails are drained first, so only this one's are looked at.
+      const sink = { async send() { return { id: "x" }; } };
+      while ((await processDueNotifications(pool, sink, { baseUrl: "https://hourhand.test" })).claimed > 0) { /* drain */ }
+      expect(await cancelMembershipsBeforeClose(pool, deps(fake), priya.id, new Date())).toBe("cancelled");
+      const sent: Mail[] = [];
+      const mailer = { async send(mail: Mail) { sent.push(mail); return { id: `m${sent.length}` }; } };
+      while ((await processDueNotifications(pool, mailer, { baseUrl: "https://hourhand.test" })).claimed > 0) { /* drain */ }
+      const m = (await membershipByToken(pool, a.token))!;
+      expect(sent.map((x) => x.to)).toEqual([m.guestEmail]);
+      expect(sent[0].subject).toBe("Coaching Plus won't renew");
+      expect(sent[0].text).toContain("has closed their Hourhand account, so your Coaching Plus membership won't renew and you won't be charged again.");
+      expect(sent[0].text).not.toContain("You've cancelled");
+      expect(sent[0].text).not.toContain("still book");
+      expect(sent[0].text).not.toContain(a.token);
+    });
+
+    it("a subscription that already ended at Razorpay is brought in line; one Razorpay refuses while it's still live keeps the account open", async () => {
+      const fake = await fakeWithEarlier();
+      const plan = await createMembershipPlan({ pool, provider: fake.provider }, priya.id, input());
+      const gone = await joined(plan, fake), live = await joined(plan, fake);
+      await paid(gone.subId);
+      await paid(live.subId);
+      // Cancelled in the Razorpay Dashboard, and the webhook never arrived.
+      fake.state.subs.get(gone.subId)!.status = "cancelled";
+      fake.state.refuse.add(live.subId);
+      expect(await cancelMembershipsBeforeClose(pool, deps(fake), priya.id, new Date())).toBe("failed");
+      expect(await membershipByToken(pool, gone.token)).toMatchObject({ status: "cancelled", endedAt: expect.any(Date) });
+      expect((await closeMail(gone.token)).map((r) => r.dedupe_key)).toContainEqual(expect.stringMatching(/:host_closed:.*:guest$/));
+      expect(await membershipByToken(pool, live.token)).toMatchObject({ status: "active", cancelAtPeriodEnd: false });
+
+      fake.state.refuse.clear();
+      expect(await cancelMembershipsBeforeClose(pool, deps(fake), priya.id, new Date())).toBe("cancelled");
+      expect(await renewing()).toEqual([]);
+    });
+
+    it("won't close while memberships renew and Razorpay can't be reached; a broken key or database is a failure, not a crash", async () => {
+      const fake = await fakeWithEarlier();
+      const plan = await createMembershipPlan({ pool, provider: fake.provider }, priya.id, input());
+      const a = await joined(plan, fake);
+      await paid(a.subId);
+      // Razorpay disconnected (or not status 'ok'), or this server can't read keys at all.
+      expect(await cancelMembershipsBeforeClose(pool, { ...deps(fake), authFor: async () => null }, priya.id, new Date())).toBe("no_razorpay");
+      expect(await cancelMembershipsBeforeClose(pool, null, priya.id, new Date())).toBe("no_razorpay");
+      expect(fake.state.cancels).toEqual([]);
+
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const broken = { ...deps(fake), authFor: async () => { throw new Error("could not decrypt"); } };
+        expect(await cancelMembershipsBeforeClose(pool, broken, priya.id, new Date())).toBe("failed");
+        expect(quiet).toHaveBeenCalled();
+      } finally {
+        quiet.mockRestore();
+      }
+      expect(await membershipByToken(pool, a.token)).toMatchObject({ status: "active", cancelAtPeriodEnd: false });
+
+      expect(await cancelMembershipsBeforeClose(pool, deps(fake), priya.id, new Date())).toBe("cancelled");
+      // With nothing left renewing, closing needs no Razorpay.
+      expect(await cancelMembershipsBeforeClose(pool, null, priya.id, new Date())).toBe("nothing");
+    });
+
+    it("a subscription made while the close waits on the row is cancelled at Razorpay, not just marked cancelled here", async () => {
+      const fake = fakeRazorpay();
+      const plan = await createMembershipPlan({ pool, provider: fake.provider }, priya.id, input());
+      // A join whose subscription isn't made yet: the row is there, with no subscription.
+      const who = person();
+      fake.state.fail = true;
+      await expect(startMembership({ pool, provider: fake.provider }, { planId: plan.id, ...who })).rejects.toMatchObject({ name: "MembershipProviderError" });
+      fake.state.fail = false;
+      const { rows: [row] } = await pool.query("select id from memberships where guest_email = $1", [who.email]);
+      // A second request holds the row while it makes the subscription, as startMembership does.
+      const joining = await pool.connect();
+      let stopping: Promise<string> | undefined;
+      try {
+        await joining.query("begin");
+        await joining.query("select id from memberships where id = $1 for update", [row.id]);
+        stopping = stopMembershipForClose({ pool, provider: fake.provider }, row.id, new Date());
+        stopping.catch(() => {});
+        // The close is waiting on the row before the subscription is stored.
+        for (let i = 0; ; i++) {
+          const { rows: [w] } = await pool.query("select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'");
+          if (w.n > 0) break;
+          if (i > 200) throw new Error("the close never waited on the row");
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        const sub = await fake.provider.createSubscription({ planId: plan.providerPlanId, totalCount: 120, notes: {} });
+        await joining.query("update memberships set provider_subscription_id = $2 where id = $1", [row.id, sub.id]);
+        await joining.query("commit");
+        expect(await stopping).toBe("stopped");
+        expect(fake.state.cancels).toEqual([{ id: sub.id, atCycleEnd: false }]);
+        expect(fake.state.subs.get(sub.id)!.status).toBe("cancelled");
+      } finally {
+        await joining.query("rollback").catch(() => {});
+        joining.release();
+        await stopping?.catch(() => {});
+      }
+    });
+
+    describe("once the account is closed", () => {
+      const close = () => pool.query("update users set deleted_at = now() where id = $1", [priya.id]);
+      const reopen = () => pool.query("update users set deleted_at = null where id = $1", [priya.id]);
+
+      it("a join is refused, also one that got past the plan check before the host closed", async () => {
+        const fake = fakeRazorpay();
+        const plan = await createMembershipPlan({ pool, provider: fake.provider }, priya.id, input());
+        await close();
+        try {
+          await expect(startMembership({ pool, provider: fake.provider }, { planId: plan.id, ...person() })).rejects.toMatchObject({ name: "NotFoundError" });
+          expect(await handleJoin(deps(fake), plan.id, { name: "Kavya", email: "kavya-closed@example.in", idempotencyKey: "join-closed-1" })).toMatchObject({ status: 404 });
+          await reopen();
+          // The host closes between the plan check and the subscription being made.
+          const racing = { query: pool.query.bind(pool), connect: async () => { await close(); return pool.connect(); } } as unknown as pg.Pool;
+          await expect(startMembership({ pool: racing, provider: fake.provider }, { planId: plan.id, ...person() })).rejects.toMatchObject({ name: "NotFoundError" });
+          expect(fake.state.subs.size).toBe(0);
+        } finally {
+          await reopen();
+        }
+      });
+
+      it("an event for a subscription that still renews cancels it at Razorpay now and emails the client once", async () => {
+        const fake = await fakeWithEarlier();
+        const plan = await createMembershipPlan({ pool, provider: fake.provider }, priya.id, input());
+        const late = await joined(plan, fake);
+        await paid(late.subId);
+        // Started after the close read the memberships, so the close never stopped it.
+        await close();
+        try {
+          const activated = subEvent("subscription.activated", late.subId, "active", new Date());
+          expect(await deliver(activated, { eventId: "evt_closed_1", provider: fake.provider })).toMatchObject({ status: 200 });
+          expect(fake.state.cancels).toEqual([{ id: late.subId, atCycleEnd: false }]);
+          expect(await membershipByToken(pool, late.token)).toMatchObject({ status: "cancelled", cancelAtPeriodEnd: false, endedAt: expect.any(Date) });
+          // The same delivery again, and another event: nothing more at Razorpay, and still one email.
+          expect(await deliver(activated, { eventId: "evt_closed_1", provider: fake.provider })).toMatchObject({ status: 200, body: { outcome: "duplicate" } });
+          expect(await deliver(subEvent("subscription.cancelled", late.subId, "cancelled", new Date()), { provider: fake.provider })).toMatchObject({ status: 200 });
+          expect(fake.state.cancels).toHaveLength(1);
+          const mail = (await closeMail(late.token)).filter((r) => /:host_closed:/.test(r.dedupe_key));
+          expect(mail).toEqual([{ kind: "membership_guest", dedupe_key: expect.stringMatching(/:guest$/) }]);
+        } finally {
+          await reopen();
+        }
+      });
+
+      it("a failed cancel is a 500, so Razorpay delivers the event again and the cancel is retried", async () => {
+        const fake = await fakeWithEarlier();
+        const plan = await createMembershipPlan({ pool, provider: fake.provider }, priya.id, input());
+        const late = await joined(plan, fake);
+        await paid(late.subId);
+        await close();
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+          const activated = subEvent("subscription.activated", late.subId, "active", new Date());
+          fake.state.failFor.add(late.subId);
+          expect(await deliver(activated, { eventId: "evt_closed_2", provider: fake.provider })).toMatchObject({ status: 500 });
+          expect(await membershipByToken(pool, late.token)).toMatchObject({ status: "active", cancelAtPeriodEnd: false });
+          fake.state.failFor.clear();
+          expect(await deliver(activated, { eventId: "evt_closed_2", provider: fake.provider })).toMatchObject({ status: 200, body: { outcome: "duplicate" } });
+          expect(fake.state.cancels).toEqual([{ id: late.subId, atCycleEnd: false }]);
+          expect(await membershipByToken(pool, late.token)).toMatchObject({ status: "cancelled" });
+        } finally {
+          quiet.mockRestore();
+          await reopen();
+        }
+      });
     });
   });
 });
