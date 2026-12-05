@@ -161,6 +161,8 @@ export const clients = {
   "clients.paidOn": "{status}, {when}",
   "clients.refundedLine": "refunded {amount}",
   "clients.creditNote": "Credit note",
+  "clients.receipt": "Receipt",
+  "clients.refundReceipt": "Refund receipt",
   "clients.sessionNote": "Session note",
   "clients.sessionNoteNone": "Session note (none yet)",
   "clients.sessionNoteFor": "Session note for {when}",

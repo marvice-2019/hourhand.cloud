@@ -409,14 +409,20 @@ export function renderPackageMail(kind: "package_guest" | "package_host", c: Pac
   }, { replyTo: c.guestEmail });
 }
 
-/** A GST invoice or credit note for the guest: the key figures and a link to the full document to view, print or save. */
-export function renderInvoiceMail(v: { kind: "invoice" | "credit_note"; number: string; supplierName: string; supplierEmail: string; totalMinor: number; description: string; url: string; originalNumber: string | null }): RenderedMail {
-  const isNote = v.kind === "credit_note";
-  return render(isNote ? `Credit note ${v.number} from ${v.supplierName}` : `Invoice ${v.number} from ${v.supplierName}`, {
-    heading: isNote ? "Your credit note" : "Your tax invoice",
-    intro: isNote ? `Your refund is recorded against invoice ${v.originalNumber}.` : `Thanks for your payment to ${v.supplierName}. Here's your GST invoice.`,
+/**
+ * The guest's document by email: a GST invoice or credit note from a GST-registered host, otherwise a plain receipt or
+ * refund receipt. The key figures and a link to the full document to view, print or save.
+ */
+export function renderInvoiceMail(v: { kind: "invoice" | "credit_note" | "receipt" | "refund_receipt"; number: string; supplierName: string; supplierEmail: string; totalMinor: number; description: string; url: string; originalNumber: string | null }): RenderedMail {
+  const isNote = v.kind === "credit_note" || v.kind === "refund_receipt";
+  const doc = { invoice: "invoice", credit_note: "credit note", receipt: "receipt", refund_receipt: "refund receipt" }[v.kind];
+  const Doc = doc[0].toUpperCase() + doc.slice(1);
+  return render(`${Doc} ${v.number} from ${v.supplierName}`, {
+    heading: v.kind === "invoice" ? "Your tax invoice" : `Your ${doc}`,
+    intro: isNote ? `Your refund is recorded against ${v.kind === "credit_note" ? "invoice" : "receipt"} ${v.originalNumber}.`
+      : v.kind === "invoice" ? `Thanks for your payment to ${v.supplierName}. Here's your GST invoice.` : `Thanks for your payment to ${v.supplierName}. Here's your receipt.`,
     rows: [["Number", v.number], ["For", v.description], [isNote ? "Refunded" : "Paid", formatMoney(v.totalMinor, "INR")]],
-    link: { label: isNote ? "View the credit note" : "View the invoice", url: v.url },
+    link: { label: `View the ${doc}`, url: v.url },
     note: "Open the link to print it or save it as a PDF for your records.",
     footer: `Sent by Hourhand for ${v.supplierName}. Reply to this email to reach them.`,
   }, { replyTo: v.supplierEmail });

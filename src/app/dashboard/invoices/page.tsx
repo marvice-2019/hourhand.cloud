@@ -5,7 +5,7 @@ import { authEnabled } from "@/lib/auth/auth";
 import { requireOwnAccount } from "@/lib/auth/session";
 import { getPool } from "@/lib/data/pg-store";
 import { dayKey } from "@/lib/format";
-import { getTaxProfile, listInvoices } from "@/lib/gst/invoices";
+import { getTaxProfile, isReversal, listInvoices } from "@/lib/gst/invoices";
 import { getHostI18n } from "@/lib/i18n/host/server";
 
 export const dynamic = "force-dynamic";
@@ -42,10 +42,10 @@ export default async function InvoicesPage() {
               <tbody>
                 {invoices.map((v) => (
                   <tr key={v.id} className="border-t border-border text-text">
-                    <td className="py-2 pr-4"><Link href={`/invoice/${v.token}`} className="font-semibold text-accent underline">{v.number}</Link>{v.kind === "credit_note" && <span className="ml-2 text-text-muted">{t("invoices.creditNote")}</span>}</td>
+                    <td className="py-2 pr-4"><Link href={`/invoice/${v.token}`} className="font-semibold text-accent underline">{v.number}</Link>{v.kind !== "invoice" && <span className="ml-2 text-text-muted">{t(v.kind === "credit_note" ? "invoices.creditNote" : v.kind === "receipt" ? "invoices.receipt" : "invoices.refundReceipt")}</span>}</td>
                     <td className="py-2 pr-4">{date(v.issuedAt, user.timezone)}</td>
                     <td className="py-2 pr-4">{v.buyerName}</td>
-                    <td className="py-2">{v.kind === "credit_note" ? "−" : ""}{inr(v.totalMinor)}</td>
+                    <td className="py-2">{isReversal(v.kind) ? "−" : ""}{inr(v.totalMinor)}</td>
                   </tr>
                 ))}
               </tbody>

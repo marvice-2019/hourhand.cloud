@@ -162,6 +162,8 @@ export const clients: Record<keyof typeof en, string> = {
   "clients.paidOn": "{status}, {when}",
   "clients.refundedLine": "{amount} रिफ़ंड",
   "clients.creditNote": "क्रेडिट नोट",
+  "clients.receipt": "रसीद",
+  "clients.refundReceipt": "रिफ़ंड रसीद",
   "clients.sessionNote": "सेशन नोट",
   "clients.sessionNoteNone": "सेशन नोट (अभी नहीं)",
   "clients.sessionNoteFor": "{when} का सेशन नोट",

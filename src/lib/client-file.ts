@@ -61,12 +61,12 @@ export async function clientMoney(db: Db, hostId: string, email: string): Promis
   if (!UUID.test(hostId)) return { lines: [], totals: [] };
   const { rows } = await db.query(
     `select coalesce(p.paid_at, p.created_at) as at, e.name as what, p.kind, p.amount_minor, p.refunded_minor, p.status, p.booking_id, p.currency,
-       (select v.token from invoices v where v.payment_id = p.id and v.kind = 'invoice' order by v.issued_at limit 1) as invoice_token
+       (select v.token from invoices v where v.payment_id = p.id and v.kind in ('invoice', 'receipt') order by v.issued_at limit 1) as invoice_token
      from payments p join bookings b on b.id = p.booking_id join invitees i on i.booking_id = b.id join event_types e on e.id = b.event_type_id
      where p.host_id = $1 and i.email = $2::citext and p.status in ('paid', 'refund_pending', 'refunded')
      union all
      select k.paid_at, pk.name, 'package', k.price_minor, 0, 'paid', null, k.currency,
-       (select v.token from invoices v where v.package_purchase_id = k.id and v.kind = 'invoice' order by v.issued_at limit 1)
+       (select v.token from invoices v where v.package_purchase_id = k.id and v.kind in ('invoice', 'receipt') order by v.issued_at limit 1)
      from package_purchases k join packages pk on pk.id = k.package_id
      where k.host_id = $1 and k.guest_email = $2::citext and k.status = 'paid'
      order by 1 desc`, [hostId, email.trim()]);
@@ -118,7 +118,7 @@ export interface PaymentView {
   paidAt: Date | null; refundedAt: Date | null;
 }
 
-export interface InvoiceView { id: string; kind: "invoice" | "credit_note"; number: string; token: string; totalMinor: number; issuedAt: Date }
+export interface InvoiceView { id: string; kind: "invoice" | "credit_note" | "receipt" | "refund_receipt"; number: string; token: string; totalMinor: number; issuedAt: Date }
 
 export interface BookingEntry {
   kind: "booking";

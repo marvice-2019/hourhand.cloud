@@ -251,7 +251,7 @@ function Invoices({ list, i18n }: { list: InvoiceView[]; i18n: HostI18n }) {
   return (
     <li>
       {list.map((v, i) => (
-        <span key={v.id}>{i > 0 && " · "}{t(v.kind === "credit_note" ? "clients.creditNote" : "clients.invoice")}{" "}
+        <span key={v.id}>{i > 0 && " · "}{t(v.kind === "credit_note" ? "clients.creditNote" : v.kind === "receipt" ? "clients.receipt" : v.kind === "refund_receipt" ? "clients.refundReceipt" : "clients.invoice")}{" "}
           <Link href={`/invoice/${v.token}`} className="text-accent underline">{v.number}</Link> ({money(v.totalMinor, "INR")})</span>
       ))}
     </li>

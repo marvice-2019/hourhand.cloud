@@ -241,16 +241,16 @@ export interface GstDocument {
   references: string[];
 }
 
-/** A host's invoices and credit notes issued within [from, to), oldest first. Amounts are as issued (positive). */
+/** A host's invoices and credit notes issued within [from, to), oldest first (receipts aren't GST documents). Amounts are as issued (positive). */
 export async function gstDocuments(db: Db, hostId: string, from: Date, to: Date): Promise<GstDocument[]> {
   if (!isHostId(hostId)) return [];
   const { rows } = await db.query(
     `select v.kind, v.number, v.issued_at, v.buyer_name, v.supplier->>'stateCode' as supplier_state, v.place_of_supply, v.sac, v.rate_bp,
        v.taxable_minor, v.cgst_minor, v.sgst_minor, v.igst_minor, v.total_minor,
        case when v.kind = 'credit_note' then array[o.number]
-            else array(select c.number from invoices c where c.original_invoice_id = v.id order by c.issued_at) end as refs
+            else array(select c.number from invoices c where c.original_invoice_id = v.id and c.kind = 'credit_note' order by c.issued_at) end as refs
      from invoices v left join invoices o on o.id = v.original_invoice_id
-     where v.host_id = $1 and v.issued_at >= $2 and v.issued_at < $3 order by v.issued_at, v.kind desc, v.number`, [hostId, from, to]);
+     where v.host_id = $1 and v.kind in ('invoice', 'credit_note') and v.issued_at >= $2 and v.issued_at < $3 order by v.issued_at, v.kind desc, v.number`, [hostId, from, to]);
   return rows.map((r) => ({
     kind: r.kind, number: r.number, issuedAt: new Date(r.issued_at), buyerName: r.buyer_name, buyerGstin: "", supplierState: r.supplier_state ?? "",
     placeOfSupply: r.place_of_supply, sac: r.sac, rateBp: r.rate_bp, taxableMinor: r.taxable_minor, cgstMinor: r.cgst_minor, sgstMinor: r.sgst_minor,

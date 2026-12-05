@@ -224,6 +224,10 @@ describe.skipIf(!BASE)("cohorts (Postgres)", () => {
     fake.state.payments.get("pay_c1")!.status = "authorized";
     expect(await confirmEnrolment(deps, { token: prompt.token, paymentId: "pay_c1", signature: sign(orderId, "pay_c1") }, t1)).toBe("paid");
     expect(await enrolmentByToken(pool, prompt.token)).toMatchObject({ status: "paid", joinUrl: "https://meet.example.com/sprint" });
+    const docsFor = async (token: string) => (await pool.query(
+      "select v.kind, v.total_minor, v.description from invoices v join cohort_enrolments e on e.id = v.cohort_enrolment_id where e.token = $1 order by v.created_at", [token])).rows;
+    // No GST details for Priya here: Ravi gets a plain receipt for his place.
+    expect(await docsFor(prompt.token)).toEqual([{ kind: "receipt", total_minor: 49_900, description: "Cohort: Paid sprint" }]);
 
     // The first guest pays after all: the seat is gone, so the money goes back and they're told why.
     fake.state.payments.set("pay_c2", { id: "pay_c2", order_id: late.payment!.orderId, amount: 49_900, currency: "INR", status: "captured" });
@@ -248,6 +252,9 @@ describe.skipIf(!BASE)("cohorts (Postgres)", () => {
     expect(await enrolmentByToken(pool, prompt.token)).toMatchObject({ status: "refund_pending", refundReason: "host", joinUrl: null });
     expect(await runCohortJobs(jobDeps, new Date(t0.getTime() + 50 * MIN))).toMatchObject({ refunded: 1, errors: 0 });
     expect(fake.state.refunds.map((r) => r.payment)).toEqual(["pay_c2", "pay_c1"]);
+    // Ravi's receipt is reversed; the late payer never had a place, so never had a receipt.
+    expect((await docsFor(prompt.token)).map((d) => d.kind)).toEqual(["receipt", "refund_receipt"]);
+    expect(await docsFor(late.token)).toEqual([]);
     expect((await notes("cohort_refund_guest")).map((r) => r.recipient).sort()).toEqual(["late@example.in", "ravi@example.in"]);
   });
 

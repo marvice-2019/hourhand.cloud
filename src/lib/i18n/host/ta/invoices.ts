@@ -14,6 +14,8 @@ export const invoices: Record<keyof typeof en, string> = {
   "invoices.buyer": "வாங்கியவர்",
   "invoices.total": "மொத்தம்",
   "invoices.creditNote": "கிரெடிட் நோட்",
+  "invoices.receipt": "ரசீது",
+  "invoices.refundReceipt": "திருப்பிச் செலுத்திய ரசீது",
   "invoices.legalName": "சட்டப்பூர்வ பெயர்",
   "invoices.address": "பதிவு செய்த முகவரி",
   "invoices.sac": "SAC கோடு",

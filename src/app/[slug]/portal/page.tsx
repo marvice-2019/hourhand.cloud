@@ -173,7 +173,7 @@ async function Portal({ host, email, locale }: { host: User; email: string; loca
           <ul className="mt-2 grid gap-2">
             {invoices.map((v) => (
               <li key={v.id} className="text-text">
-                {pt(locale, v.kind === "credit_note" ? "creditNote" : "invoice")} {v.number} · {formatDate(v.issuedAt, tz, locale)} · {formatMoney(v.totalMinor, "INR")}
+                {pt(locale, v.kind === "credit_note" ? "creditNote" : v.kind === "receipt" ? "receipt" : v.kind === "refund_receipt" ? "refundReceipt" : "invoice")} {v.number} · {formatDate(v.issuedAt, tz, locale)} · {formatMoney(v.totalMinor, "INR")}
                 {" · "}<Link href={`/invoice/${v.token}`} className="font-semibold text-accent underline">{pt(locale, "viewInvoice")}</Link>
               </li>
             ))}

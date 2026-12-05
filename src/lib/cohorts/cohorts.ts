@@ -6,6 +6,7 @@ import { authForPayment, type PaymentCheckDeps } from "../payments/booking-payme
 import type { HostRazorpayAuth } from "../payments/host-razorpay";
 import { collectionTerms } from "../payments/platform";
 import type { RazorpayOrders, RazorpayPayment } from "../payments/razorpay-orders";
+import { creditNoteForCohortEnrolment, invoiceForCohortEnrolment } from "../gst/invoices";
 
 // Cohorts (B31, like Topmate's, and more): a host runs a fixed set of live group sessions on set dates and sells one place
 // in all of them, with a seat limit. Guests join at /<slug>/cohorts/<cohort>, pay the host's Razorpay (or Hourhand's,
@@ -271,6 +272,8 @@ async function markPaid(client: Db, id: string, now: Date, paid: { paymentId: st
   if (!e) return null;
   await notify(client, e, "cohort_receipt_guest", e.guest_email, now);
   await notify(client, e, "cohort_sale_host", e.host_email, now);
+  // The guest's tax invoice (a GST-registered host) or receipt, for the full price.
+  await invoiceForCohortEnrolment(client, e.id, now);
   const { rows: sessions } = await client.query("select starts_at from cohort_sessions where cohort_id = $1 order by starts_at", [e.cohort_id]);
   for (const s of sessions) {
     const at = new Date(s.starts_at as Date);
@@ -427,7 +430,11 @@ export async function runCohortJobs(deps: PaymentCheckDeps & { pool: pg.Pool }, 
         // Never refund twice: a refund that went through before we could record it is found and recorded.
         const earlier = (await orders.listRefunds(r.provider_payment_id)).filter((x) => x.status !== "failed");
         const refund = earlier[0] ?? await orders.refund(r.provider_payment_id, { receipt: `c-${r.id}`, notes: { cohort_enrolment_id: r.id }, ...(r.transfer_account ? { reverseAll: true } : {}) });
-        await pool.query("update cohort_enrolments set status = 'refunded', refund_id = $2, last_error = null, updated_at = $3 where id = $1 and status = 'refund_pending'", [r.id, refund.id, now]);
+        await inTx(pool, async (client) => {
+          const { rowCount } = await client.query("update cohort_enrolments set status = 'refunded', refund_id = $2, last_error = null, updated_at = $3 where id = $1 and status = 'refund_pending'", [r.id, refund.id, now]);
+          // The money is back with the guest: their invoice or receipt is reversed (a place never given has none).
+          if (rowCount) await creditNoteForCohortEnrolment(client, r.id, now);
+        });
         result.refunded += 1;
         continue;
       }

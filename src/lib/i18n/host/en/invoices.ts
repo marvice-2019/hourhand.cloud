@@ -13,6 +13,8 @@ export const invoices = {
   "invoices.buyer": "Buyer",
   "invoices.total": "Total",
   "invoices.creditNote": "credit note",
+  "invoices.receipt": "receipt",
+  "invoices.refundReceipt": "refund receipt",
   "invoices.legalName": "Legal name",
   "invoices.address": "Registered address",
   "invoices.sac": "SAC code",
