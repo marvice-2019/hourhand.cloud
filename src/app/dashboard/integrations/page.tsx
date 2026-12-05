@@ -21,6 +21,11 @@ import { WebhooksCard } from "./WebhooksCard";
 import { ApiKeysCard } from "./ApiKeysCard";
 import { IntegrationRequestCard } from "./IntegrationRequestCard";
 import { AiKeyCard } from "./AiKeyCard";
+import { listApiKeys } from "@/lib/api/keys";
+import { APPS, appHref, appStatus, CATEGORIES, detailFromParams, filterApps, type App, type AppId, type AppStatus, type Category, type ConnectedFacts } from "@/lib/integrations/catalog";
+import { hostKeyStatus } from "@/lib/session-prep/host-key";
+import { getAccount } from "@/lib/wa-marketing/marketing";
+import { listEndpoints } from "@/lib/webhooks/webhooks";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +76,30 @@ const ZOOM_ERRORS: Record<string, HostKey> = {
   zoom: "integrations.zoomErrorZoom",
 };
 
+const NAME: Record<AppId, [HostKey, HostKey]> = {
+  google_calendar: ["market.nGoogleCalendar", "market.dGoogleCalendar"], microsoft_calendar: ["market.nMicrosoftCalendar", "market.dMicrosoftCalendar"],
+  icloud_calendar: ["market.nIcloudCalendar", "market.dIcloudCalendar"], zoom: ["market.nZoom", "market.dZoom"], razorpay: ["market.nRazorpay", "market.dRazorpay"],
+  stripe: ["market.nStripe", "market.dStripe"], whatsapp_link: ["market.nWhatsappLink", "market.dWhatsappLink"], whatsapp_number: ["market.nWhatsappNumber", "market.dWhatsappNumber"],
+  ai_key: ["market.nAiKey", "market.dAiKey"], webhooks: ["market.nWebhooks", "market.dWebhooks"], api: ["market.nApi", "market.dApi"],
+  hubspot: ["market.nHubspot", "market.dHubspot"], salesforce: ["market.nSalesforce", "market.dSalesforce"], instagram: ["market.nInstagram", "market.dInstagram"],
+};
+const CATEGORY: Record<Category, HostKey> = {
+  calendar: "market.catCalendar", video: "market.catVideo", payments: "market.catPayments", messaging: "market.catMessaging", ai: "market.catAi",
+  developer: "market.catDeveloper", crm: "market.catCrm",
+};
+const STATUS_BADGE: Record<AppStatus, [HostKey, string]> = {
+  connected: ["market.sConnected", "bg-success-bg text-success"], available: ["market.sAvailable", "bg-surface text-text-muted"], soon: ["market.sSoon", "bg-warning-bg text-warning"],
+};
+
+/** What the host has connected, for the catalogue's badges. */
+async function connectedFacts(pool: ReturnType<typeof getPool>, hostId: string, base: { zoom: boolean; razorpay: boolean; stripe: boolean; whatsappLink: boolean }): Promise<ConnectedFacts> {
+  const [cals, wa, hooks, keys, ai] = await Promise.all([
+    pool.query("select distinct provider from calendar_connections where user_id = $1 and status <> 'disconnected'", [hostId]),
+    getAccount(pool, hostId), listEndpoints(pool, hostId), listApiKeys(pool, hostId), hostKeyStatus(pool, hostId),
+  ]);
+  return { ...base, calendars: new Set(cals.rows.map((r) => r.provider as string)), whatsappNumber: wa !== null, webhooks: hooks.length, apiKeys: keys.length, aiKey: ai !== null };
+}
+
 export default async function IntegrationsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireOwnAccount();
   const params = await searchParams;
@@ -85,15 +114,72 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   // A host on 'split' mode pays Hourhand's commission as a Stripe application fee (stripeApplicationFee), so "no cut" isn't true for them.
   const payment = pool ? await hostPaymentSettings(pool, user.id) : null;
   const splitBps = pool && payment?.mode === "split" ? payment.commissionBps ?? await defaultCommissionBps(pool) : null;
+  const whatsappOn = pool ? await whatsappBookingOn(pool, user.id) : false;
+  // B37: the page is a catalogue of apps; picking one (or coming back from its setup) opens just that app's card.
+  const detail = detailFromParams(params);
+  const show = (id: AppId | "custom") => detail === id;
+
+  if (detail === null) {
+    const facts: ConnectedFacts = pool
+      ? await connectedFacts(pool, user.id, { zoom: zoom.state === "connected", razorpay: status !== null, stripe: stripe !== null, whatsappLink: whatsappOn })
+      : { calendars: new Set(), zoom: false, razorpay: false, stripe: false, whatsappLink: false, whatsappNumber: false, aiKey: false, webhooks: 0, apiKeys: 0 };
+    const words = (a: App) => `${t(NAME[a.id][0])} ${t(NAME[a.id][1])} ${a.id}`;
+    const cat = params.cat && (CATEGORIES as readonly string[]).includes(params.cat) ? params.cat : undefined;
+    const apps = filterApps(APPS, words, cat, params.q);
+    const tab = (active: boolean) => `inline-flex min-h-9 items-center rounded-pill px-3 text-sm ${focusRing} ${active ? "bg-accent text-on-accent" : "bg-surface text-text"}`;
+    return (
+      <div>
+        <h1 className="font-display text-xl text-text">{t("integrations.title")}</h1>
+        <p className="mt-2 text-text-muted">{t("market.intro")}</p>
+        <form method="get" action="/dashboard/integrations" className="mt-4 flex max-w-xl gap-2">
+          {cat && <input type="hidden" name="cat" value={cat} />}
+          <Label htmlFor="market-q" className="sr-only">{t("market.search")}</Label>
+          <Input id="market-q" name="q" type="search" defaultValue={params.q ?? ""} placeholder={t("market.search")} maxLength={60} />
+          <Button type="submit" variant="secondary">{t("market.searchButton")}</Button>
+        </form>
+        <ul className="mt-4 flex flex-wrap gap-2">
+          <li><Link href="/dashboard/integrations" className={tab(!cat)} aria-current={!cat ? "page" : undefined}>{t("market.all")}</Link></li>
+          {CATEGORIES.map((c) => (
+            <li key={c}><Link href={`/dashboard/integrations?cat=${c}`} className={tab(cat === c)} aria-current={cat === c ? "page" : undefined}>{t(CATEGORY[c])}</Link></li>
+          ))}
+        </ul>
+        {apps.length === 0 && <p className="mt-6 text-text-muted">{t("market.none")}</p>}
+        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {apps.map((a) => {
+            const st = appStatus(a, facts);
+            return (
+              <li key={a.id}>
+                <Card className="flex h-full flex-col">
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="font-semibold text-text">{t(NAME[a.id][0])}</h2>
+                    <span className={`inline-flex shrink-0 items-center rounded-pill px-3 py-1 text-xs ${STATUS_BADGE[st][1]}`}>{t(STATUS_BADGE[st][0])}</span>
+                  </div>
+                  <p className="mt-1 text-xs text-text-muted">{t(CATEGORY[a.category])}{a.paid ? ` · ${t("market.paid")}` : ""}</p>
+                  <p className="mt-2 flex-1 text-sm text-text">{t(NAME[a.id][1])}</p>
+                  <div className="mt-4">
+                    <Link prefetch={false} href={appHref(a)} className={buttonClasses({ variant: st === "available" ? "primary" : "secondary", size: "sm" })}>
+                      {t(st === "soon" ? "market.askFor" : st === "connected" ? "market.manage" : "market.connect")}
+                    </Link>
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+        <Card className="mt-6 max-w-2xl">
+          <h2 className="font-semibold text-text">{t("market.customTitle")}</h2>
+          <p className="mt-1 text-text-muted">{t("market.customBody")}</p>
+          <div className="mt-4"><Link href="/dashboard/integrations?app=custom#custom" className={buttonClasses({ variant: "secondary", size: "sm" })}>{t("market.customButton")}</Link></div>
+        </Card>
+      </div>
+    );
+  }
+  const want = APPS.find((a) => a.id === params.want && a.setup.kind === "soon");
 
   return (
     <div>
-      <h1 className="font-display text-xl text-text">{t("integrations.title")}</h1>
-      <p className="mt-2 text-text-muted">{t("integrations.intro")}</p>
-      <ul className="flex flex-wrap gap-x-6">
-        <li><Link href="/dashboard/calendars" className="mt-4 inline-flex min-h-11 items-center font-semibold text-accent underline">{t("nav.calendars")}</Link></li>
-        <li><Link href="/dashboard/settings" className="mt-4 inline-flex min-h-11 items-center font-semibold text-accent underline">{t("nav.settings")}</Link></li>
-      </ul>
+      <Link href="/dashboard/integrations" className={`inline-flex min-h-11 items-center font-semibold text-accent underline ${focusRing}`}>{t("market.back")}</Link>
+      <h1 className="font-display text-xl text-text">{detail === "custom" ? t("market.customTitle") : t(NAME[detail][0])}</h1>
 
       {params.connected && <p role="status" className="mt-4 max-w-xl text-success">{t("integrations.connected")}</p>}
       {params.disconnected && <p role="status" className="mt-4 max-w-xl text-success">{t("integrations.disconnected")}</p>}
@@ -103,7 +189,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
       {params.zoom_disconnected && <p role="status" className="mt-4 max-w-xl text-success">{t("integrations.zoomDisconnected")}</p>}
       {params.zoom_error && <p role="alert" className="mt-4 max-w-xl text-danger">{t((Object.hasOwn(ZOOM_ERRORS, params.zoom_error) && ZOOM_ERRORS[params.zoom_error]) || ZOOM_ERRORS.zoom)}</p>}
 
-      <Card className="mt-6 max-w-2xl">
+      {show("zoom") && <Card className="mt-6 max-w-2xl">
         <h2 className="font-semibold text-text">{t("integrations.zoomTitle")}</h2>
         <p className="mt-1 text-text-muted">{t("integrations.zoomBody")}</p>
         {zoom.state === "connected" ? (
@@ -126,9 +212,9 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
         ) : (
           <p className="mt-4 max-w-xl text-sm text-text-muted">{live ? t(ZOOM_ERRORS.not_configured) : t(ZOOM_ERRORS.demo)}</p>
         )}
-      </Card>
+      </Card>}
 
-      <Card className="mt-6 max-w-2xl">
+      {show("razorpay") && <Card className="mt-6 max-w-2xl">
         <h2 className="font-semibold text-text">{t("integrations.razorpayTitle")}</h2>
         <p className="mt-1 text-text-muted">{t("integrations.razorpayBody")}</p>
         {plan === "free" && (
@@ -168,8 +254,8 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
         ) : (
           <p className="mt-4 max-w-xl text-sm text-text-muted">{live ? t(ERRORS.not_configured) : t(ERRORS.demo)}</p>
         )}
-      </Card>
-      <Card className="mt-6 max-w-2xl">
+      </Card>}
+      {show("stripe") && <Card className="mt-6 max-w-2xl">
         <h2 className="font-semibold text-text">{t("integrations.stripeTitle")}</h2>
         <p className="mt-1 text-text-muted">
           {splitBps !== null && splitBps > 0
@@ -227,17 +313,17 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
         ) : (
           <p className="mt-4 max-w-xl text-sm text-text-muted">{live ? t(STRIPE_ERRORS.not_configured) : t(STRIPE_ERRORS.demo)}</p>
         )}
-      </Card>
+      </Card>}
 
-      <WhatsAppBookingCard slug={user.slug} plan={plan} on={pool ? await whatsappBookingOn(pool, user.id) : false} notice={params.whatsapp} />
+      {show("whatsapp_link") && <WhatsAppBookingCard slug={user.slug} plan={plan} on={whatsappOn} notice={params.whatsapp} />}
 
-      <AiKeyCard pool={pool} hostId={user.id} plan={plan} notice={params.ai} />
+      {show("ai_key") && <AiKeyCard pool={pool} hostId={user.id} plan={plan} notice={params.ai} />}
 
-      <WebhooksCard pool={pool} hostId={user.id} plan={plan} notice={params.webhook} />
+      {show("webhooks") && <WebhooksCard pool={pool} hostId={user.id} plan={plan} notice={params.webhook} />}
 
-      <ApiKeysCard pool={pool} hostId={user.id} timezone={user.timezone} notice={params.apikey} />
+      {show("api") && <ApiKeysCard pool={pool} hostId={user.id} timezone={user.timezone} notice={params.apikey} />}
 
-      <IntegrationRequestCard pool={pool} hostId={user.id} email={user.email} timezone={user.timezone} notice={params.request} />
+      {show("custom") && <IntegrationRequestCard pool={pool} hostId={user.id} email={user.email} timezone={user.timezone} notice={params.request} what={want ? t(NAME[want.id][0]) : undefined} />}
     </div>
   );
 }

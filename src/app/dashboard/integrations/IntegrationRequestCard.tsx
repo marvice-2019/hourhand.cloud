@@ -20,7 +20,7 @@ const NOTICE: Record<string, { key: HostKey; ok: boolean }> = {
 const field = `mt-1 block w-full rounded-md border border-border-input bg-card px-3 py-2 text-base text-text ${focusRing}`;
 
 /** B29: "Need a custom integration?" A paid service, quoted by Hourhand's team after review. Shows no price. */
-export async function IntegrationRequestCard({ pool, hostId, email, timezone, notice }: { pool: pg.Pool | null; hostId: string; email: string; timezone: string; notice?: string }) {
+export async function IntegrationRequestCard({ pool, hostId, email, timezone, notice, what }: { pool: pg.Pool | null; hostId: string; email: string; timezone: string; notice?: string; /** Prefilled from a coming-soon app's Ask button. */ what?: string }) {
   const { t, date } = await getHostI18n();
   const requests = pool ? await listForHost(pool, hostId) : [];
   const n = notice && Object.hasOwn(NOTICE, notice) ? NOTICE[notice] : null;
@@ -31,7 +31,7 @@ export async function IntegrationRequestCard({ pool, hostId, email, timezone, no
       <p className="mt-1 text-text-muted">{t("intReq.body")}</p>
       {n && <p role={n.ok ? "status" : "alert"} className={`mt-3 ${n.ok ? "text-success" : "text-danger"}`}>{t(n.key, { n: MAX_OPEN })}</p>}
       <form action={sendIntegrationRequest} className="mt-4 grid gap-3">
-        <div><Label htmlFor="ir-what">{t("intReq.what")}</Label><Input id="ir-what" name="what" required maxLength={LIMITS.what} /></div>
+        <div><Label htmlFor="ir-what">{t("intReq.what")}</Label><Input id="ir-what" name="what" required maxLength={LIMITS.what} defaultValue={what} /></div>
         <div>
           <Label htmlFor="ir-details">{t("intReq.details")}</Label>
           <textarea id="ir-details" name="details" rows={4} required maxLength={LIMITS.details} className={field} />
