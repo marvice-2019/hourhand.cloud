@@ -25,6 +25,8 @@ interface Props {
   cancelPolicy?: string | null;
   /** A seat in a group class: it can be cancelled but not moved. */
   groupSeat?: boolean;
+  /** The guest has already moved this booking once: the next move is the host's to make. */
+  movedOnce?: boolean;
   /**
    * What cancelling refunds, as shown: this booking alone, and with its later weeks. `late`: it's inside the no-refund
    * window, so this booking itself gets nothing back. Null when nothing was paid.
@@ -37,18 +39,20 @@ function When({ slot, tz, locale }: { slot: string; tz: string; locale: Locale }
 }
 
 /** The two things a guest can do with a booking: move it, or cancel it. */
-export function ManageBooking({ token, slug, event, bookingWindowDays, hostName, laterWeeks = 0, locale = "en", langQuery = "", cancelPolicy = null, groupSeat = false, refund = null }: Props) {
+export function ManageBooking({ token, slug, event, bookingWindowDays, hostName, laterWeeks = 0, locale = "en", langQuery = "", cancelPolicy = null, groupSeat = false, movedOnce = false, refund = null }: Props) {
   return (
     <>
       {groupSeat
         ? <p className="mt-8 max-w-md text-text">{t(locale, "groupNoMove")}</p>
-        : <Reschedule token={token} slug={slug} event={event} bookingWindowDays={bookingWindowDays} locale={locale} langQuery={langQuery} />}
+        : movedOnce
+        ? <p className="mt-8 max-w-md text-text">{t(locale, "movedOnce", { host: hostName })}</p>
+        : <Reschedule token={token} slug={slug} event={event} bookingWindowDays={bookingWindowDays} hostName={hostName} locale={locale} langQuery={langQuery} />}
       <Cancel token={token} hostName={hostName} laterWeeks={laterWeeks} locale={locale} policy={cancelPolicy} refund={refund} />
     </>
   );
 }
 
-function Reschedule({ token, slug, event, bookingWindowDays, locale = "en", langQuery = "" }: Omit<Props, "hostName" | "laterWeeks" | "cancelPolicy" | "groupSeat">) {
+function Reschedule({ token, slug, event, bookingWindowDays, hostName, locale = "en", langQuery = "" }: Omit<Props, "laterWeeks" | "cancelPolicy" | "groupSeat" | "movedOnce">) {
   const router = useRouter();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [picked, setPicked] = useState<{ slot: string; tz: string } | null>(null);
@@ -56,6 +60,7 @@ function Reschedule({ token, slug, event, bookingWindowDays, locale = "en", lang
   const [taken, setTaken] = useState<string[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [pastPackage, setPastPackage] = useState(false);
+  const [limitReached, setLimitReached] = useState(false);
 
   async function confirm() {
     if (!picked) return;
@@ -72,6 +77,7 @@ function Reschedule({ token, slug, event, bookingWindowDays, locale = "en", lang
       }
       if (res.status === 409 && body.error === "slot_taken") setTaken(body.nextSlots ?? []);
       else if (res.status === 409 && body.error === "package_expired") setPastPackage(true);
+      else if (res.status === 409 && body.error === "reschedule_limit") setLimitReached(true);
       else if (res.status === 409) router.refresh();
       else setFailed(true);
     } catch {
@@ -105,6 +111,7 @@ function Reschedule({ token, slug, event, bookingWindowDays, locale = "en", lang
           )}
           {failed && <p className="text-danger" role="alert">{t(locale, "moveFailed")}</p>}
           {pastPackage && <p className="text-danger" role="alert">{t(locale, "packageExpired")}</p>}
+          {limitReached && <p className="text-danger" role="alert">{t(locale, "movedOnce", { host: hostName })}</p>}
           <Button onClick={confirm} loading={busy}>{t(locale, busy ? "moving" : "moveHere")}</Button>
           <button type="button" onClick={() => { setPicked(null); setTaken(null); }} className={`min-h-11 justify-self-start text-sm font-semibold text-accent underline ${focusRing}`}>
             {t(locale, "pickAnother")}

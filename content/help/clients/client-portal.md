@@ -14,7 +14,7 @@ To sign in, a client enters their email and presses **Email me a link**. If that
 
 Once signed in, a client sees:
 
-- **Upcoming**: confirmed sessions that haven't ended, soonest first, with **Join the call** for online sessions and **Reschedule or cancel** while your cancellation cutoff still allows it.
+- **Upcoming**: confirmed sessions that haven't ended, soonest first, with **Join the call** for online sessions and **Reschedule or cancel** while your cancellation cutoff still allows it. A session the client has already moved once can only be cancelled online.
 - **Packages**: sessions left, the date to book by, **Book with this package**, and **Buy again** when the package is still on sale.
 - **Book again**: event types they have booked before that are still on your page.
 - **Past**: earlier sessions, including cancelled and missed ones.

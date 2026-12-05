@@ -142,6 +142,53 @@ describe("handleReschedule", () => {
     const res = await handleReschedule(fresh(), "tok_bkg_1", { start: now.toISOString(), idempotencyKey: "short" }, now);
     expect(res).toMatchObject({ status: 400, body: { fields: { idempotencyKey: expect.any(String) } } });
   });
+
+  describe("one online move per booking", () => {
+    const move = (store: DataStore, token: string, start: Date, key: string) => handleReschedule(store, token, { start: start.toISOString(), idempotencyKey: key }, now);
+    const tokenOf = (res: { body: unknown }) => (res.body as { manageToken: string }).manageToken;
+
+    it("lets the guest move once, refuses a second move, and still answers a retry of the first", async () => {
+      const store = fresh();
+      const slots = await coachingSlots(store);
+      const original = await bookCoaching(store, slots[0]);
+      const first = await move(store, original.invitee.manageToken, slots[3], "once-key-0001");
+      expect(first.status).toBe(201);
+
+      const second = await move(store, tokenOf(first), slots[5], "once-key-0002");
+      expect(second).toEqual({ status: 409, body: { error: "reschedule_limit" } });
+      expect((await store.getBookingByManageToken(tokenOf(first)))!).toMatchObject({ status: "confirmed", startAt: slots[3] });
+
+      const retry = await move(store, original.invitee.manageToken, slots[3], "once-key-0001");
+      expect(retry).toEqual({ status: 200, body: first.body });
+    });
+
+    it("doesn't count the host's moves, and the host can still move a booking the guest moved", async () => {
+      const store = fresh();
+      const slots = await coachingSlots(store);
+      const original = await bookCoaching(store, slots[0]);
+      const byHost = await handleHostReschedule(store, original.hostId, original.id, { start: slots[2].toISOString(), idempotencyKey: "once-host-0001" }, now);
+      expect(byHost.status).toBe(201);
+      const byGuest = await move(store, tokenOf(byHost), slots[4], "once-key-0003");
+      expect(byGuest.status).toBe(201);
+      expect((await move(store, tokenOf(byGuest), slots[6], "once-key-0004")).body).toEqual({ error: "reschedule_limit" });
+
+      const guestMoved = (await store.getBookingByManageToken(tokenOf(byGuest)))!;
+      const again = await handleHostReschedule(store, original.hostId, guestMoved.id, { start: slots[6].toISOString(), idempotencyKey: "once-host-0002" }, now);
+      expect(again.status).toBe(201);
+      // The guest's one move is still used after the host's.
+      expect((await move(store, tokenOf(again), slots[8], "once-key-0005")).body).toEqual({ error: "reschedule_limit" });
+    });
+
+    it("lets the guest move again when the host asked them to pick a new time", async () => {
+      const store = fresh();
+      const slots = await coachingSlots(store);
+      const original = await bookCoaching(store, slots[0]);
+      const first = await move(store, original.invitee.manageToken, slots[3], "once-key-0006");
+      const moved = (await store.getBookingByManageToken(tokenOf(first)))!;
+      expect(await store.askToReschedule(moved.hostId, moved.id, null, now)).toBe("asked");
+      expect((await move(store, tokenOf(first), slots[5], "once-key-0007")).status).toBe(201);
+    });
+  });
 });
 
 describe("host actions from the dashboard", () => {
