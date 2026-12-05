@@ -53,6 +53,26 @@ export async function handleHostReschedule(store: DataStore, hostId: string, boo
   return moveBooking(store, booking, input, now, "host");
 }
 
+/**
+ * True once the guest has moved this booking online. Every move cancels the booking it replaces as whoever moved it,
+ * so walking back through `rescheduledFromId` finds a guest's move as a replaced booking cancelled by the guest.
+ */
+export function guestMovedBefore(
+  booking: Pick<BookingWithInvitee, "rescheduledFromId">,
+  all: Pick<BookingWithInvitee, "id" | "rescheduledFromId" | "cancelledBy">[],
+): boolean {
+  const byId = new Map(all.map((b) => [b.id, b]));
+  const seen = new Set<string>();
+  for (let id = booking.rescheduledFromId; id && !seen.has(id); ) {
+    seen.add(id);
+    const replaced = byId.get(id);
+    if (!replaced) return false;
+    if (replaced.cancelledBy === "guest") return true;
+    id = replaced.rescheduledFromId;
+  }
+  return false;
+}
+
 async function moveBooking(store: DataStore, booking: BookingWithInvitee, input: unknown, now: Date, by: "host" | "guest"): Promise<HandlerResult> {
   const body = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
   const fields: Record<string, string> = {};
@@ -69,6 +89,9 @@ async function moveBooking(store: DataStore, booking: BookingWithInvitee, input:
   if (booking.status === "cancelled") return { status: 409, body: { error: "cancelled" } };
   // A group class seat isn't moved: the class's calendar event goes with its seats. The guest cancels and books again.
   if (booking.classKey) return { status: 409, body: { error: "group_seat" } };
+  // A guest moves a booking online once; after that they ask the host or cancel. Moves the host made don't count, and
+  // when the host has asked the guest to pick a new time (B10), the guest may move it whatever came before.
+  if (by === "guest" && !booking.rescheduleRequestedAt && guestMovedBefore(booking, all)) return { status: 409, body: { error: "reschedule_limit" } };
   // The host moves upcoming bookings only (the page hides the form, but a post can still arrive): moving one that
   // already happened would cancel it as the host's and email the guest. Checked after the repeat lookup, so a double
   // submit still gets its booking back.

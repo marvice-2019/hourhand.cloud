@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { LocalTime } from "@/components/LocalTime";
 import { ManageBooking } from "@/components/ManageBooking";
 import { RunningLate } from "@/components/RunningLate";
-import { canSayRunningLate } from "@/lib/manage";
+import { canSayRunningLate, guestMovedBefore } from "@/lib/manage";
 import { buttonClasses } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { isUnpaidRelease } from "@/lib/booking-reasons";
@@ -50,7 +50,11 @@ export default async function ManageBookingPage({ params, searchParams }: { para
   // A hold that ran out before the guest paid: say so plainly rather than "cancelled".
   const unpaid = cancelled && isUnpaidRelease(booking.cancelReason);
   // A week of a weekly series: its place, and how many later weeks are still to come (they can be cancelled with it).
-  const series = booking.seriesId ? (await store.listBookings(booking.hostId)).filter((b) => b.seriesId === booking.seriesId) : [];
+  // The host's bookings, read only when needed: a series' weeks, or the bookings this one replaced (a move).
+  const all = booking.seriesId || booking.rescheduledFromId ? await store.listBookings(booking.hostId) : [];
+  const series = booking.seriesId ? all.filter((b) => b.seriesId === booking.seriesId) : [];
+  // The guest moves a booking online once, unless the host has asked them to pick a new time.
+  const movedOnce = !booking.rescheduleRequestedAt && guestMovedBefore(booking, all);
   const now = new Date();
   // Texts: only where SMS is set up and the booking has an Indian mobile on it.
   const textNumber = smsConfig() && process.env.DATABASE_URL ? smsNumber(booking.invitee.phone) : null;
@@ -125,7 +129,7 @@ export default async function ManageBookingPage({ params, searchParams }: { para
         />
         {canSayRunningLate(booking.startAt, new Date()) && <RunningLate token={token} hostName={host.name} told={booking.invitee.runningLateMinutes} locale={locale} />}
         {textNumber && <SmsToggle token={token} phone={maskedPhone(textNumber)} on={booking.invitee.smsOptIn === true} locale={locale} />}
-        <ManageBooking token={token} slug={host.slug} event={eventType.slug} bookingWindowDays={eventType.bookingWindowDays} hostName={host.name} laterWeeks={laterWeeks} locale={locale} langQuery={q} cancelPolicy={eventType.cancelPolicy} groupSeat={booking.classKey !== null} refund={refund} />
+        <ManageBooking token={token} slug={host.slug} event={eventType.slug} bookingWindowDays={eventType.bookingWindowDays} hostName={host.name} laterWeeks={laterWeeks} locale={locale} langQuery={q} cancelPolicy={eventType.cancelPolicy} groupSeat={booking.classKey !== null} movedOnce={movedOnce} refund={refund} />
         </>
       )}
       {authEnabled() && (
