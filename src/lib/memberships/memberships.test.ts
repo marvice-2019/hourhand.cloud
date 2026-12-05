@@ -12,7 +12,7 @@ import { processDueNotifications } from "../jobs/worker";
 import type { Mail } from "../mail/mailer";
 import { handleCancel } from "../manage";
 import { keyPairAuth } from "../payments/host-razorpay";
-import { handleCancelMembership, handleJoin, membershipsAllowed, type MembershipDeps } from "./handlers";
+import { cancelMembershipsBeforeClose, handleCancelMembership, handleJoin, membershipsAllowed, type MembershipDeps } from "./handlers";
 import {
   createMembershipPlan, creditsLeft, membershipByToken, startMembership, validatePlanForm, type MembershipPlan, type PlanInput,
 } from "./memberships";
@@ -526,5 +526,35 @@ describe.skipIf(!BASE)("memberships (Postgres)", () => {
       expect(fake.state.subs.size).toBe(0);
       expect((await pool.query("select count(*)::int as n from memberships where idempotency_key = $1", [`join-bad-${n}-key`])).rows[0].n).toBe(0);
     });
+  });
+  it("closing the host's account stops every client's membership renewing; if Razorpay refuses, it can be tried again", async () => {
+    const fake = fakeRazorpay();
+    // Members from earlier tests live on other fakes: this one knows their subscriptions too.
+    const { rows: earlier } = await pool.query("select provider_subscription_id as id from memberships where host_id = $1 and provider_subscription_id is not null", [priya.id]);
+    for (const r of earlier) fake.state.subs.set(r.id, { id: r.id, status: "active" });
+    const plan = await createMembershipPlan({ pool, provider: fake.provider }, priya.id, input());
+    const a = await joined(plan, fake), b = await joined(plan, fake);
+    const start = new Date(Date.now() - 5 * DAY);
+    await deliver(charge(a.subId, start, 600_000, start), { now: start });
+    await deliver(charge(b.subId, start, 600_000, start), { now: start });
+
+    // No Razorpay connected: nothing Hourhand can stop.
+    expect(await cancelMembershipsBeforeClose({ ...deps(fake), authFor: async () => null }, priya.id, new Date())).toBe("nothing");
+    fake.state.fail = true;
+    expect(await cancelMembershipsBeforeClose(deps(fake), priya.id, new Date())).toBe("failed");
+    expect(await membershipByToken(pool, a.token)).toMatchObject({ status: "active", cancelAtPeriodEnd: false });
+    fake.state.fail = false;
+
+    expect(await cancelMembershipsBeforeClose(deps(fake), priya.id, new Date())).toBe("cancelled");
+    for (const m of [a, b]) {
+      expect(await membershipByToken(pool, m.token)).toMatchObject({ status: "active", cancelAtPeriodEnd: true });
+      expect(fake.state.cancels).toContainEqual({ id: m.subId, atCycleEnd: true });
+      const { rows: mail } = await pool.query("select kind from notifications where dedupe_key like $1 order by kind", [`membership:${(await membershipByToken(pool, m.token))!.id}:cancel_requested:%`]);
+      expect(mail.map((r) => r.kind)).toEqual(["membership_guest", "membership_host"]);
+    }
+    const { rows: renewing } = await pool.query(
+      "select id from memberships where host_id = $1 and status not in ('cancelled', 'completed', 'expired') and not cancel_at_period_end", [priya.id]);
+    expect(renewing).toEqual([]);
+    expect(await cancelMembershipsBeforeClose(deps(fake), priya.id, new Date())).toBe("nothing");
   });
 });

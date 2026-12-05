@@ -78,3 +78,30 @@ export async function handleCancelMembership(deps: MembershipDeps | null, input:
     throw err;
   }
 }
+
+/**
+ * Stops every client's membership renewing before the host closes their account, the way a client's own cancel does
+ * (cancelMembership): a paid month runs to its end, nothing is refunded, and the client gets the usual cancellation
+ * email. Every membership is tried; "failed" when Razorpay refused any of them, so the account stays open and the host
+ * can try again. With no Razorpay connected there is nothing Hourhand can stop, so that counts as "nothing".
+ */
+export async function cancelMembershipsBeforeClose(deps: Pick<MembershipDeps, "pool" | "authFor" | "providerFor"> | null, hostId: string, now: Date): Promise<"cancelled" | "nothing" | "failed"> {
+  if (!deps) return "nothing";
+  const { rows } = await deps.pool.query(
+    `select token from memberships where host_id = $1 and status not in ('cancelled', 'completed', 'expired') and not cancel_at_period_end order by created_at`, [hostId]);
+  if (rows.length === 0) return "nothing";
+  const auth = await deps.authFor(hostId);
+  if (!auth) return "nothing";
+  const provider = deps.providerFor(auth);
+  let result: "cancelled" | "nothing" | "failed" = "nothing";
+  for (const { token } of rows) {
+    try {
+      if ((await cancelMembership({ pool: deps.pool, provider }, token as string, now)) !== "already" && result === "nothing") result = "cancelled";
+    } catch (err) {
+      if (isNamedError(err, "NotFoundError")) continue;
+      if (!isNamedError<MembershipProviderError>(err, "MembershipProviderError")) throw err;
+      result = "failed";
+    }
+  }
+  return result;
+}

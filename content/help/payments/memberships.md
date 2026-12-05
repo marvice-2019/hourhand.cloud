@@ -17,6 +17,7 @@ A membership is a monthly plan, like 4 sessions a month. Your client's card or U
 - With GST details added, each paid month gets a tax invoice.
 - An offer can take money off a membership's first month. See [Offers](/help/payments/offers).
 - If you move to the Free plan, existing members keep renewing, but you can't sell new memberships.
+- If you delete your Hourhand account, every membership stops renewing and each client gets the usual cancellation email. Clients keep the month they already paid for, and nothing is refunded. See [Download or delete your data](/help/account/download-or-delete-data).
 
 > Above ₹15,000 a month, RBI rules make your client approve every renewal with an OTP or UPI PIN, so payments fail more often. Consider splitting a large plan.
 
