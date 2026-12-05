@@ -4,7 +4,6 @@ import { Mark } from "@/components/landing/Mark";
 import { buttonClasses } from "@/components/ui/Button";
 import { focusRing } from "@/components/ui/focus";
 import { HELP_CATEGORIES, type HelpIcon } from "@/lib/help/categories";
-
 import { SUPPORT_EMAIL } from "@/lib/support";
 
 export { SUPPORT_EMAIL };
