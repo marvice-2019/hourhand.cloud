@@ -207,6 +207,7 @@ create table event_types (
   currency text check (currency in ('INR','USD','EUR','GBP','AUD','CAD')),
   cancellation_policy text,
   cancel_cutoff_minutes int not null default 0 check (cancel_cutoff_minutes >= 0),
+  refund_cutoff_minutes int check (refund_cutoff_minutes is null or refund_cutoff_minutes >= 0), -- guest cancels later than this aren't refunded; null/0 = always
   redirect_url text,
   position int not null default 0,
   created_at timestamptz not null default now(),

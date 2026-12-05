@@ -18,7 +18,7 @@ import { authEnabled, resolveBaseUrl } from "@/lib/auth/auth";
 import { DataRequest } from "@/components/DataRequest";
 import { getPool } from "@/lib/data/pg-store";
 import { openRequestsForToken } from "@/lib/privacy/rights";
-import { paidShareFor, refundPreview } from "@/lib/payments/series";
+import { paidShareFor, refundAllowed, refundPreview } from "@/lib/payments/series";
 import { formatAmount } from "@/lib/money";
 import { pt } from "@/lib/i18n/portal";
 import { videoJoinUrl } from "@/lib/video/links";
@@ -60,9 +60,12 @@ export default async function ManageBookingPage({ params, searchParams }: { para
   // What cancelling gives back, when it's still allowed (inside the cutoff the guest can't cancel online at all).
   const canCancel = booking.status === "confirmed" && booking.startAt.getTime() - now.getTime() >= eventType.cancelCutoffMinutes * 60_000;
   const share = canCancel && authEnabled() ? await paidShareFor(getPool(process.env.DATABASE_URL as string), booking.id) : null;
-  const preview = refundPreview(share, laterWeeks);
+  // Inside the event type's no-refund window this booking gives nothing back; later weeks count only while outside it.
+  const late = !refundAllowed(booking.startAt, now, eventType.refundCutoffMinutes);
+  const refundableLater = series.filter((b) => (b.seriesIndex ?? 0) > (booking.seriesIndex ?? 0) && b.status === "confirmed" && b.startAt > now && refundAllowed(b.startAt, now, eventType.refundCutoffMinutes)).length;
+  const preview = refundPreview(share, refundableLater, !late);
   const money = (minor: number) => (minor > 0 ? formatAmount(minor, share?.currency) : null);
-  const refund = preview ? { thisOnly: money(preview.thisOnly), withLater: money(preview.withLater) } : null;
+  const refund = preview ? { thisOnly: money(preview.thisOnly), withLater: money(preview.withLater), late } : null;
 
   return (
     <main lang={locale} className="mx-auto max-w-(--hh-booking-max) px-4 py-10">

@@ -55,7 +55,7 @@ describe("validateEventType", () => {
       value: {
         name: "30-min strategy call", slug: "strategy", description: "Plan the next quarter.", durationMinutes: 30, minNoticeMinutes: 240,
         bookingWindowDays: 60, startIncrementMinutes: 15, bufferBeforeMinutes: 0, bufferAfterMinutes: 10, dailyLimit: null,
-        cancelCutoffMinutes: 120, maxRepeats: 1, depositMinor: null, priceMinor: null, currency: null, location: { kind: "zoom", value: null }, hidden: false,
+        cancelCutoffMinutes: 120, refundCutoffMinutes: null, maxRepeats: 1, depositMinor: null, priceMinor: null, currency: null, location: { kind: "zoom", value: null }, hidden: false,
         redirectUrl: null, weeklyLimit: null, cancelPolicy: null, seatLimit: null, durationOptions: [], requiresApproval: false, verifyGuestEmail: false,
       },
     });
@@ -71,6 +71,14 @@ describe("validateEventType", () => {
       .toMatchObject({ ok: false, errors: { minNoticeMinutes: expect.any(String), cancelCutoffMinutes: expect.any(String), dailyLimit: expect.any(String) } });
     expect(validateEventType({ ...valid, weeklyLimit: "0" }, [])).toMatchObject({ ok: false, errors: { weeklyLimit: expect.any(String) } });
     expect(validateEventType({ ...valid, cancelPolicy: "x".repeat(1001) }, [])).toMatchObject({ ok: false, errors: { cancelPolicy: expect.any(String) } });
+  });
+
+  it("takes a no-refund window of 0 or more minutes; blank means none", () => {
+    expect(validateEventType({ ...valid, refundCutoffMinutes: "1440" }, [])).toMatchObject({ ok: true, value: { refundCutoffMinutes: 1440 } });
+    expect(validateEventType({ ...valid, refundCutoffMinutes: "0" }, [])).toMatchObject({ ok: true, value: { refundCutoffMinutes: 0 } });
+    expect(validateEventType({ ...valid, refundCutoffMinutes: " " }, [])).toMatchObject({ ok: true, value: { refundCutoffMinutes: null } });
+    expect(validateEventType({ ...valid, refundCutoffMinutes: "-5" }, [])).toMatchObject({ ok: false, errors: { refundCutoffMinutes: expect.any(String) } });
+    expect(validateEventType({ ...valid, refundCutoffMinutes: "3000000000" }, [])).toMatchObject({ ok: false, errors: { refundCutoffMinutes: expect.any(String) } });
   });
 
   it("takes an https page to send guests to after booking, and nothing else", () => {

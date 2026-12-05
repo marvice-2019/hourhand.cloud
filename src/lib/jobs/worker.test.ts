@@ -338,6 +338,40 @@ describe.skipIf(!BASE)("email queue (TEST_DATABASE_URL)", () => {
       expect((await pool.query("select status from payments where booking_id = $1", [weeks[0]])).rows[0].status).toBe("refund_pending");
     });
 
+    it("a guest's cancel inside the no-refund window counts only the weeks outside it", async () => {
+      const start = new Date(Date.UTC(2033, 10, 7, 4, 0));
+      const weeks = await paidSeries(start);
+      // The window covers the first week but not the second, a week later.
+      await pool.query("update event_types set refund_cutoff_minutes = $2 where id = $1", [coaching.id, Math.ceil((start.getTime() - Date.now()) / MIN) + 3 * 24 * 60]);
+      try {
+        await store.cancelBooking(priya.id, weeks[0], "guest", undefined, { laterWeeks: true });
+        const mails = await cancelMails();
+        expect(mails.find((m) => m.to === guest.email)!.text).toContain("₹1,500 for the cancelled sessions is being refunded");
+        expect(mails.find((m) => m.to !== guest.email)!.text).toContain("₹1,500 for the cancelled sessions is being refunded to the guest");
+        expect((await pool.query("select status, refund_due_minor from payments where booking_id = $1", [weeks[0]])).rows[0]).toEqual({ status: "paid", refund_due_minor: 150000 });
+      } finally {
+        await pool.query("update event_types set refund_cutoff_minutes = null where id = $1", [coaching.id]);
+      }
+    });
+
+    it("a booking paid on its own and cancelled by the guest inside the window says nothing is refunded", async () => {
+      const b = await book();
+      await pool.query(
+        `insert into payments (booking_id, host_id, provider, provider_order_id, provider_payment_id, amount_minor, currency, status, kind, sessions, paid_at)
+         values ($1, $2, 'razorpay', $3, $4, 50000, 'INR', 'paid', 'payment', 1, now())`, [b.id, priya.id, `order_${b.id}`, `pay_${b.id}`]);
+      await processDueNotifications(pool, fakeMailer().mailer, { baseUrl });
+      await pool.query("update event_types set refund_cutoff_minutes = $2 where id = $1", [coaching.id, Math.ceil((b.startAt.getTime() - Date.now()) / MIN) + 60]);
+      try {
+        await store.cancelBooking(priya.id, b.id, "guest");
+        const mails = await cancelMails();
+        expect(mails).toHaveLength(2);
+        for (const m of mails) expect(m.text).not.toContain("is being refunded");
+        expect((await pool.query("select status from payments where booking_id = $1", [b.id])).rows[0].status).toBe("paid");
+      } finally {
+        await pool.query("update event_types set refund_cutoff_minutes = null where id = $1", [coaching.id]);
+      }
+    });
+
     it("closing an account emails each week once, each naming only its own share", async () => {
       const { rows: [host] } = await pool.query(
         "insert into users (email, name, slug) values ('closing-series@example.com', 'Dev Rao', 'closing-series') returning id");

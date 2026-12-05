@@ -49,6 +49,11 @@ export interface EventType {
   dailyLimit: number | null;
   /** Guests can't cancel online once the start is closer than this. 0 = any time before the start. */
   cancelCutoffMinutes: number;
+  /**
+   * A guest who cancels later than this many minutes before the start gets no refund for that booking (all or nothing).
+   * Null, 0 or left out = always refunded in full. Host cancels always refund in full.
+   */
+  refundCutoffMinutes?: number | null;
   /** What guests pay in minor units (paise, cents); null = free. */
   priceMinor: number | null;
   /** The currency of the price or deposit: INR on Razorpay, the Stripe account's currency otherwise. Null when nothing is charged. */
@@ -503,7 +508,7 @@ export interface DataStore {
 /** The editable fields of an event type, already validated. */
 export type EventTypeDraft = Pick<EventType,
   "name" | "slug" | "description" | "durationMinutes" | "minNoticeMinutes" | "bookingWindowDays" | "startIncrementMinutes" |
-  "bufferBeforeMinutes" | "bufferAfterMinutes" | "dailyLimit" | "cancelCutoffMinutes" | "priceMinor" | "currency" | "hidden" | "maxRepeats" | "depositMinor" | "redirectUrl" | "weeklyLimit" | "cancelPolicy" | "seatLimit"> & {
+  "bufferBeforeMinutes" | "bufferAfterMinutes" | "dailyLimit" | "cancelCutoffMinutes" | "refundCutoffMinutes" | "priceMinor" | "currency" | "hidden" | "maxRepeats" | "depositMinor" | "redirectUrl" | "weeklyLimit" | "cancelPolicy" | "seatLimit"> & {
   /** Left out = false. */
   requiresApproval?: boolean;
   /** Left out = false. */

@@ -99,6 +99,8 @@ export const eventTypes: Record<keyof typeof en, string> = {
   "eventTypes.weeklyLimitHint": "सोमवार से रविवार। कोई सीमा न रखने के लिए खाली छोड़ें।",
   "eventTypes.cancelCutoff": "ऑनलाइन कैंसल कब तक",
   "eventTypes.cancelCutoffHint": "इसके बाद मेहमान ऑनलाइन कैंसल या समय नहीं बदल सकते। 0 का मतलब है शुरू होने से पहले कभी भी।",
+  "eventTypes.refundCutoff": "रिफ़ंड कब तक",
+  "eventTypes.refundCutoffHint": "इसके बाद कैंसल करने वाले मेहमानों को रिफ़ंड नहीं मिलेगा। 0 का मतलब है हमेशा पूरा रिफ़ंड। आप खुद कैंसल करें तो हमेशा पूरा रिफ़ंड जाता है।",
   "eventTypes.cancelPolicy": "कैंसल करने की पॉलिसी",
   "eventTypes.cancelPolicyPlaceholder": "24 घंटे पहले तक फ़्री में कैंसल करें। उसके बाद कैंसल करने पर रिफ़ंड नहीं मिलेगा।",
   "eventTypes.cancelPolicyHint": "ज़रूरी नहीं। मेहमान इसे बुक करने से पहले और कैंसल बटन के पास देखेंगे।",

@@ -25,8 +25,11 @@ interface Props {
   cancelPolicy?: string | null;
   /** A seat in a group class: it can be cancelled but not moved. */
   groupSeat?: boolean;
-  /** What cancelling refunds, as shown: this booking alone, and with its later weeks. Null when nothing comes back. */
-  refund?: { thisOnly: string | null; withLater: string | null } | null;
+  /**
+   * What cancelling refunds, as shown: this booking alone, and with its later weeks. `late`: it's inside the no-refund
+   * window, so this booking itself gets nothing back. Null when nothing was paid.
+   */
+  refund?: { thisOnly: string | null; withLater: string | null; late?: boolean } | null;
 }
 
 function When({ slot, tz, locale }: { slot: string; tz: string; locale: Locale }) {
@@ -162,7 +165,8 @@ function Cancel({ token, hostName, laterWeeks, locale, policy, refund }: { token
             <span>{laterWeeks === 1 ? t(locale, "alsoCancelNext") : t(locale, "alsoCancelLater", { n: laterWeeks })}</span>
           </label>
         )}
-        {refundShown && <p className="rounded-md bg-surface p-3 text-text" aria-live="polite">{t(locale, "cancelRefund", { amount: refundShown })}</p>}
+        {refund?.late && <p className="rounded-md bg-surface p-3 text-text">{t(locale, "cancelNoRefund")}</p>}
+        {refundShown && <p className="rounded-md bg-surface p-3 text-text" aria-live="polite">{t(locale, refund?.late ? "cancelRefundLater" : "cancelRefund", { amount: refundShown })}</p>}
         {error && <p className="text-danger" role="alert">{error}</p>}
         <Button type="submit" variant="danger" loading={busy}>{t(locale, busy ? "cancelling" : "cancelBooking")}</Button>
       </form>

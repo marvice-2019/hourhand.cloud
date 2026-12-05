@@ -71,6 +71,10 @@ describe("booking emails", () => {
     const free = { ...ctx, paidMinor: null };
     expect(renderBookingMail("cancelled_guest", free).text).not.toContain("refund");
     expect(renderBookingMail("booked_guest", free).text).not.toContain("Paid");
+    // A guest's cancel inside the no-refund window: no refund was queued, so neither email promises one.
+    const late = { ...paid, cancelledBy: "guest" as const, lateCancel: true };
+    expect(renderBookingMail("cancelled_guest", late).text).not.toContain("being refunded");
+    expect(renderBookingMail("cancelled_host", late).text).not.toContain("being refunded");
   });
 
   it("a cancelled week of a paid series names its own refund, not the whole series' payment", () => {

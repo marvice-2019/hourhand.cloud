@@ -17,6 +17,7 @@ import { invoiceById } from "../gst/invoices";
 import { monthlyEarnings } from "../earnings";
 import { requestForEmail } from "../privacy/rights";
 import { paymentAccount, priceCurrency } from "../payments/host-payments";
+import { refundAllowed } from "../payments/series";
 import { renderBookingMail, renderCalendarAlert, renderEarningsMail, renderInvoiceMail, renderPackageMail, renderProductMail, renderQuestionMail, renderRenewalReminder, renderPollClosedMail, renderPollVoterMail, renderSeatInviteMail, renderWaitlistMail, renderDataRequestMail, renderZoomAlert, renderAccountReviewMail, type BookingMailContext, type RenderedMail } from "../mail/templates";
 import { PLAN_NAMES, PRICES, type BillingInterval, type PaidPlan } from "../billing/plans";
 import { freeSlots } from "../booking";
@@ -85,14 +86,14 @@ export async function claimDue(pool: pg.Pool, now: Date, limit: number): Promise
 }
 
 const CONTEXT = `
-  select n.id as notification_id, n.created_at as queued_at, n.dedupe_key, b.id, b.host_id, b.series_id, b.status, b.start_at, b.end_at, b.cancelled_by, b.cancel_reason, b.hold_expires_at, b.reschedule_request_note,
+  select n.id as notification_id, n.created_at as queued_at, n.dedupe_key, b.id, b.host_id, b.series_id, b.status, b.start_at, b.end_at, b.cancelled_by, b.cancel_reason, b.cancelled_at, b.hold_expires_at, b.reschedule_request_note,
     b.location_kind as booking_location_kind, b.external_event_id, b.external_calendar_id, b.zoom_meeting_id, b.class_key,
     -- seats of one group class or confirmed poll share one calendar event, so its video link is on whichever seat holds it
     coalesce(b.join_url, (select m.join_url from bookings m where b.class_key is not null and m.class_key = b.class_key and m.join_url is not null limit 1)) as join_url,
     prev.start_at as previous_start_at, prev.external_event_id as previous_event_id, prev.external_calendar_id as previous_calendar_id,
     prev.join_url as previous_join_url, prev.cancelled_by as previous_cancelled_by, prev.zoom_meeting_id as previous_zoom_meeting_id, prev.class_key as previous_class_key,
     i.name as guest_name, i.email as guest_email, i.timezone as guest_timezone, i.locale as guest_locale, i.answers, i.manage_token, i.reminders_opt_out, i.running_late_minutes,
-    e.name as event_name, e.slug as event_slug, e.kind as event_kind, e.active as event_active, b.event_type_id, u.slug as host_slug,
+    e.name as event_name, e.slug as event_slug, e.kind as event_kind, e.active as event_active, e.refund_cutoff_minutes, b.event_type_id, u.slug as host_slug,
     (select p.amount_minor from payments p where p.booking_id = b.id and p.status in ('paid', 'refund_pending', 'refunded')
       order by p.created_at desc limit 1) as paid_minor,
     (select p.kind from payments p where p.booking_id = b.id and p.status in ('paid', 'refund_pending', 'refunded')
@@ -154,6 +155,7 @@ function toContext(r: ContextRow, baseUrl: string, audience: VideoAudience = "gu
     answers: (r.answers as InviteeAnswer[]) ?? [],
     cancelledBy: (r.cancelled_by as BookingMailContext["cancelledBy"]) ?? null, cancelReason: (r.cancel_reason as string | null) ?? null,
     paidMinor: (r.paid_minor as number | null) ?? null, paidIsDeposit: r.paid_kind === "deposit",
+    lateCancel: !refundedOnCancel(r, new Date(r.start_at as Date)),
     offer: (r.offer as BookingMailContext["offer"]) ?? null,
     paidCurrency: (r.paid_currency as string | null) ?? null, paidProvider: (r.paid_provider as "razorpay" | "stripe" | null) ?? null,
     seriesUnitMinor: (r.series_unit_minor as number | null) ?? null,
@@ -174,6 +176,13 @@ const extraGuestMail = (c: Claimed, r: ContextRow) => c.recipient.toLowerCase() 
 const REBOOK_DAYS = 21;
 
 /**
+ * Whether the cancel refunded the booking (or week) starting at `startAt`: always, except a guest's cancel inside the
+ * event type's no-refund window, judged at the booking's cancelled_at as pg-store's cancelBooking judged it.
+ */
+const refundedOnCancel = (r: ContextRow, startAt: Date) =>
+  r.cancelled_by !== "guest" || !r.cancelled_at || refundAllowed(startAt, new Date(r.cancelled_at as Date), (r.refund_cutoff_minutes as number | null) ?? null);
+
+/**
  * A cancelled week of a series: the later weeks cancelled with it, and for a paid series what this cancellation refunds
  * (one share per week cancelled, as queueRefunds queued it), rather than the whole series' payment.
  */
@@ -186,7 +195,8 @@ async function seriesCancel(pool: pg.Pool, r: ContextRow): Promise<Pick<BookingM
   return {
     alsoCancelled,
     ...(unit ? {
-      refundMinor: unit * (1 + alsoCancelled.length), paidMinor: null,
+      // Only the weeks the cancel refunded: a guest's cancel inside the no-refund window leaves those weeks out.
+      refundMinor: unit * [new Date(r.start_at as Date), ...alsoCancelled].filter((d) => refundedOnCancel(r, d)).length, paidMinor: null,
       paidCurrency: (r.series_currency as string | null) ?? null, paidProvider: (r.series_provider as "razorpay" | "stripe" | null) ?? null,
     } : {}),
   };
@@ -198,7 +208,7 @@ async function seriesCancel(pool: pg.Pool, r: ContextRow): Promise<Pick<BookingM
  */
 async function cancelRefundMinor(pool: pg.Pool, r: ContextRow): Promise<number | null> {
   if (r.series_id && r.series_unit_minor) return (await seriesCancel(pool, r)).refundMinor ?? null;
-  return (r.paid_minor as number | null) ?? null;
+  return refundedOnCancel(r, new Date(r.start_at as Date)) ? (r.paid_minor as number | null) ?? null : null;
 }
 
 /**
