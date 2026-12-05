@@ -122,6 +122,23 @@ export async function cancelPlan(pool: pg.Pool, userId: string, env: Env = proce
   await resync(pool, api, s.subscriptionId!, env);
 }
 
+/**
+ * Stops the plan renewing before the host closes their account, so a closed account is never charged again. Nothing
+ * is refunded: the period already paid for runs out. "failed" means the provider refused or isn't set up, and the
+ * account must stay open so the host can try again or cancel from the Plan page.
+ */
+export async function cancelRenewalBeforeClose(pool: pg.Pool, userId: string, env: Env = process.env): Promise<"cancelled" | "nothing" | "failed"> {
+  const s = await getHostSubscription(pool, userId);
+  if (!holdsPlan(s) || s!.cancelAtPeriodEnd) return "nothing";
+  try {
+    await cancelPlan(pool, userId, env);
+    return "cancelled";
+  } catch (error) {
+    if (!(error instanceof BillingActionError)) throw error;
+    return error.code === "no_subscription" ? "nothing" : "failed";
+  }
+}
+
 /** Pauses billing. Paid features stop until the host resumes. */
 export async function pausePlan(pool: pg.Pool, userId: string, env: Env = process.env): Promise<void> {
   const { s, api } = await liveSubscription(pool, userId, env);

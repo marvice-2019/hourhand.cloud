@@ -9,7 +9,7 @@ import { createPgStore } from "../data/pg-store";
 import type { User } from "../data/types";
 import { BillingApiError, formEncode, razorpayProvider, stripeProvider, type BillingProvider, type ProviderSubscription } from "./providers";
 import { handleWebhook, saveSubscription, syncSubscription } from "./sync";
-import { cancelPlan, hostPlan, startCheckout } from "./account";
+import { cancelPlan, cancelRenewalBeforeClose, hostPlan, startCheckout } from "./account";
 import { queueRenewalReminders } from "./reminders";
 import { saveConnection, setCheckConflicts } from "../calendar/connections";
 import { processDueNotifications } from "../jobs/worker";
@@ -314,6 +314,55 @@ describe.skipIf(!BASE)("saving subscriptions (TEST_DATABASE_URL)", () => {
       }
       expect(calls[0]).toBe("https://rp.fake/v1/subscriptions/sub_a/cancel");
       expect(await row()).toMatchObject({ cancel_at_period_end: true, status: "active" });
+    });
+
+    describe("closing the account cancels the plan's renewal", () => {
+      /** Razorpay at rp.fake: the cancel answers `cancelStatus`, re-reading the subscription answers it as active. */
+      async function closeWith(e: typeof env, cancelStatus = 200) {
+        const calls: string[] = [];
+        const real = globalThis.fetch;
+        globalThis.fetch = (async (url: string) => {
+          calls.push(url);
+          if (url.endsWith("/cancel") && cancelStatus !== 200) return new Response(JSON.stringify({ error: { code: "BAD_REQUEST_ERROR", description: "no" } }), { status: cancelStatus });
+          return new Response(JSON.stringify({ id: "sub_a", plan_id: "plan_solo_m", status: "active", current_end: 1_959_000_000, notes: { user_id: priya.id } }));
+        }) as unknown as typeof fetch;
+        try {
+          return { outcome: await cancelRenewalBeforeClose(pool, priya.id, e), calls };
+        } finally {
+          globalThis.fetch = real;
+        }
+      }
+
+      it("stops a renewing plan at the provider", async () => {
+        await save(sub());
+        const { outcome, calls } = await closeWith(rpEnv);
+        expect(outcome).toBe("cancelled");
+        expect(calls[0]).toBe("https://rp.fake/v1/subscriptions/sub_a/cancel");
+        expect(await row()).toMatchObject({ cancel_at_period_end: true, status: "active" });
+      });
+
+      it("leaves a plan that already ends alone", async () => {
+        await save(sub({ cancelAtPeriodEnd: true }));
+        const { outcome, calls } = await closeWith(rpEnv);
+        expect(outcome).toBe("nothing");
+        expect(calls).toEqual([]);
+      });
+
+      it("has nothing to do without a paid subscription", async () => {
+        expect((await closeWith(rpEnv)).outcome).toBe("nothing");
+        await save(sub({ status: "cancelled", providerStatus: "cancelled" }));
+        const { outcome, calls } = await closeWith(rpEnv);
+        expect(outcome).toBe("nothing");
+        expect(calls).toEqual([]);
+      });
+
+      it("fails when the provider refuses or isn't set up, leaving the plan renewing", async () => {
+        await save(sub());
+        expect((await closeWith(rpEnv, 400)).outcome).toBe("failed");
+        expect(await row()).toMatchObject({ cancel_at_period_end: false });
+        expect((await closeWith(env)).outcome).toBe("failed"); // no Razorpay keys in this env
+        expect(await row()).toMatchObject({ cancel_at_period_end: false });
+      });
     });
 
     it("Free checks at most 2 calendars; a paid plan checks any number; turning one off always works", async () => {
