@@ -29,5 +29,5 @@ The dashboard doesn't show which arrangement your account uses. If you're not su
 ### Guests can't pay, but you were told Hourhand collects for you
 Your account may still need a step on Hourhand's side, such as your linked Razorpay account for split payments. Contact Hourhand support so they can check your account.
 
-### Your Stripe card says Hourhand takes no cut
-That line describes the usual arrangement. If Hourhand agreed a commission with you, it applies to your payments as agreed.
+### What Hourhand keeps from Stripe payments
+On your own Stripe account Hourhand takes no cut. If you're set up to split payments, the Stripe card on **Integrations** shows the commission Hourhand keeps from each payment, taken as a Stripe fee.
