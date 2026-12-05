@@ -18,7 +18,7 @@ Once signed in, a client sees:
 - **Packages**: sessions left, the date to book by, **Book with this package**, and **Buy again** when the package is still on sale.
 - **Book again**: event types they have booked before that are still on your page.
 - **Past**: earlier sessions, including cancelled and missed ones.
-- **Invoices**: each invoice and credit note, with **View or download**.
+- **Invoices**: each invoice, credit note and receipt, with **View or download**.
 
 Times show in the time zone the client booked in most recently.
 

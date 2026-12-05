@@ -3,8 +3,10 @@ import { paymentAccountFor } from "../clinic/payments";
 import { financialYear, GST_STATES, invoiceNumber, isValidGstin, placeOfSupply, splitInclusive, GST_RATES_BP } from "./gst";
 import { offerForBooking, offerForMembership, offerForPurchase, type AppliedOffer } from "../offers/offers";
 
-// GST invoices and credit notes. Issued inside the same transaction that records the money (a captured payment, a paid
-// package, a refund), so an invoice exists exactly when the payment does. Hosts without a tax profile get none.
+// The guest's documents for what they paid. A GST-registered host (one with a tax profile) issues tax invoices and, for
+// refunds, credit notes. Every other host issues plain receipts and refund receipts, with no GST on them. Issued inside
+// the same transaction that records the money (a captured payment, a paid package or order, a refund), so a document
+// exists exactly when the payment does. Receipts are never GST documents: GSTR-1 exports and the GST register skip them.
 
 type Db = Pick<pg.PoolClient, "query">;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -12,12 +14,18 @@ const TOKEN = /^[0-9a-f]{48}$/;
 
 export interface TaxProfile { legalName: string; address: string; stateCode: string; gstin: string; sac: string; rateBp: number; invoicePrefix: string }
 
+export type DocKind = "invoice" | "credit_note" | "receipt" | "refund_receipt";
+/** A credit note or refund receipt: it reverses an earlier document, and its amount counts against what was paid. */
+export const isReversal = (k: DocKind) => k === "credit_note" || k === "refund_receipt";
+/** A plain receipt from a host who doesn't charge GST: no GSTIN, no tax lines. */
+export const isReceipt = (k: DocKind) => k === "receipt" || k === "refund_receipt";
+
 export interface Invoice {
-  id: string; hostId: string; kind: "invoice" | "credit_note"; number: string; token: string; issuedAt: Date;
+  id: string; hostId: string; kind: DocKind; number: string; token: string; issuedAt: Date;
   buyerName: string; buyerEmail: string; supplier: { legalName: string; address: string; gstin: string; stateCode: string };
   placeOfSupply: string; description: string; sac: string; rateBp: number;
   taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; totalMinor: number;
-  /** For a credit note: the invoice it reverses. */
+  /** For a credit note or refund receipt: the document it reverses. */
   originalNumber: string | null;
   /** A discounted price: the value before the discount and the discount, both excluding GST (gross - discount = taxable). */
   discount?: { grossMinor: number; discountMinor: number; label: string } | null;
@@ -66,7 +74,7 @@ export async function removeTaxProfile(db: Db, hostId: string): Promise<void> {
 }
 
 /** The next serial for a host's series in a financial year. Called inside the issuing transaction, so numbers never skip or repeat. */
-async function nextSeq(db: Db, hostId: string, series: "invoice" | "credit_note", fy: string): Promise<number> {
+async function nextSeq(db: Db, hostId: string, series: DocKind, fy: string): Promise<number> {
   const { rows: [r] } = await db.query(
     `insert into invoice_counters (host_id, series, fy, last) values ($1, $2, $3, 1)
      on conflict (host_id, series, fy) do update set last = invoice_counters.last + 1 returning last`, [hostId, series, fy]);
@@ -74,7 +82,8 @@ async function nextSeq(db: Db, hostId: string, series: "invoice" | "credit_note"
 }
 
 interface Sale {
-  hostId: string; totalMinor: number; buyerName: string; buyerEmail: string; description: string; paymentId?: string; purchaseId?: string; membershipGrantId?: string; offer?: AppliedOffer | null;
+  hostId: string; totalMinor: number; buyerName: string; buyerEmail: string; description: string; offer?: AppliedOffer | null;
+  paymentId?: string; purchaseId?: string; membershipGrantId?: string; productOrderId?: string; cohortEnrolmentId?: string;
   /** Clinic: the practice owner whose account collected the money. The invoice is theirs: their GSTIN, their one series. */
   issuer?: { id: string; practitionerName: string };
 }
@@ -97,19 +106,48 @@ async function issue(db: Db, input: Sale, now: Date): Promise<string | null> {
     ? { ...input, hostId: input.issuer.id, description: `${input.description}, with ${input.issuer.practitionerName}` }
     : input;
   const profile = await getTaxProfile(db, sale.hostId);
-  if (!profile) return null;
+  if (!profile) return issueReceipt(db, sale, now);
   const fy = financialYear(now);
   const seq = await nextSeq(db, sale.hostId, "invoice", fy);
   const pos = placeOfSupply(profile.stateCode, null);
   const split = splitInclusive(sale.totalMinor, profile.rateBp, pos !== profile.stateCode);
   const discount = discountLine(sale.offer, sale.totalMinor, split.taxableMinor, profile.rateBp);
   const { rows: [r] } = await db.query(
-    `insert into invoices (host_id, kind, number, fy, seq, issued_at, payment_id, package_purchase_id, buyer_name, buyer_email, supplier, place_of_supply,
-       description, sac, rate_bp, taxable_minor, cgst_minor, sgst_minor, igst_minor, total_minor, membership_grant_id, gross_minor, discount_minor, discount_label)
-     values ($1, 'invoice', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23) returning id`,
-    [sale.hostId, invoiceNumber(profile.invoicePrefix, fy, seq), fy, seq, now, sale.paymentId ?? null, sale.purchaseId ?? null, sale.buyerName, sale.buyerEmail,
+    `insert into invoices (host_id, kind, number, fy, seq, issued_at, payment_id, package_purchase_id, membership_grant_id, product_order_id, cohort_enrolment_id,
+       buyer_name, buyer_email, supplier, place_of_supply, description, sac, rate_bp, taxable_minor, cgst_minor, sgst_minor, igst_minor, total_minor,
+       gross_minor, discount_minor, discount_label)
+     values ($1, 'invoice', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25) returning id`,
+    [sale.hostId, invoiceNumber(profile.invoicePrefix, fy, seq), fy, seq, now, ...sources(sale), sale.buyerName, sale.buyerEmail,
       JSON.stringify({ legalName: profile.legalName, address: profile.address, gstin: profile.gstin, stateCode: profile.stateCode }), pos,
-      sale.description, profile.sac, profile.rateBp, split.taxableMinor, split.cgstMinor, split.sgstMinor, split.igstMinor, split.totalMinor, sale.membershipGrantId ?? null,
+      sale.description, profile.sac, profile.rateBp, split.taxableMinor, split.cgstMinor, split.sgstMinor, split.igstMinor, split.totalMinor,
+      discount?.grossMinor ?? null, discount?.discountMinor ?? null, discount?.label ?? null]);
+  await queueInvoiceEmail(db, sale.hostId, r.id, sale.buyerEmail, now);
+  return r.id as string;
+}
+
+/** The five source columns, in insert order: exactly one is set. */
+const sources = (s: Sale) => [s.paymentId ?? null, s.purchaseId ?? null, s.membershipGrantId ?? null, s.productOrderId ?? null, s.cohortEnrolmentId ?? null];
+
+/** "R/2627/000001" for a receipt, "RR/2627/000001" for a refund receipt: one series each per host per financial year. */
+export const receiptNumber = (kind: "receipt" | "refund_receipt", fy: string, seq: number) =>
+  `${kind === "receipt" ? "R" : "RR"}/${fy}/${String(seq).padStart(6, "0")}`;
+
+/**
+ * A plain receipt for a host without GST details: who was paid, for what, how much. No GSTIN, SAC or tax lines; the whole
+ * amount is shown as the price. The seller is the host (or, in a practice, the account that collected the money).
+ */
+async function issueReceipt(db: Db, sale: Sale, now: Date): Promise<string> {
+  const { rows: [h] } = await db.query("select coalesce(nullif(trim(name), ''), email::text) as name from users where id = $1", [sale.hostId]);
+  const fy = financialYear(now);
+  const seq = await nextSeq(db, sale.hostId, "receipt", fy);
+  const discount = discountLine(sale.offer, sale.totalMinor, sale.totalMinor, 0);
+  const { rows: [r] } = await db.query(
+    `insert into invoices (host_id, kind, number, fy, seq, issued_at, payment_id, package_purchase_id, membership_grant_id, product_order_id, cohort_enrolment_id,
+       buyer_name, buyer_email, supplier, place_of_supply, description, sac, rate_bp, taxable_minor, cgst_minor, sgst_minor, igst_minor, total_minor,
+       gross_minor, discount_minor, discount_label)
+     values ($1, 'receipt', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, '', $14, '', 0, $15, 0, 0, 0, $15, $16, $17, $18) returning id`,
+    [sale.hostId, receiptNumber("receipt", fy, seq), fy, seq, now, ...sources(sale), sale.buyerName, sale.buyerEmail,
+      JSON.stringify({ legalName: h?.name ?? "", address: "", gstin: "", stateCode: "" }), sale.description, sale.totalMinor,
       discount?.grossMinor ?? null, discount?.discountMinor ?? null, discount?.label ?? null]);
   await queueInvoiceEmail(db, sale.hostId, r.id, sale.buyerEmail, now);
   return r.id as string;
@@ -153,7 +191,7 @@ function creditDiscount(v: { total_minor: number; gross_minor: number | null; di
 export async function invoiceForPayment(db: Db, paymentId: string, now: Date): Promise<string | null> {
   const { rows: [p] } = await db.query(
     `select p.host_id, p.booking_id, coalesce(p.collected_by, p.host_id) as issuer_id, h.name as host_name, p.amount_minor, p.kind, p.sessions, p.currency, i.name, i.email, e.name as event_name, b.start_at, b.end_at,
-       exists (select 1 from invoices v where v.payment_id = p.id and v.kind = 'invoice') as done
+       exists (select 1 from invoices v where v.payment_id = p.id and v.kind in ('invoice', 'receipt')) as done
      from payments p join bookings b on b.id = p.booking_id join invitees i on i.booking_id = b.id join event_types e on e.id = b.event_type_id
        join users h on h.id = p.host_id
      where p.id = $1`, [paymentId]);
@@ -169,7 +207,7 @@ export async function invoiceForPayment(db: Db, paymentId: string, now: Date): P
 export async function invoiceForPurchase(db: Db, purchaseId: string, now: Date): Promise<string | null> {
   const { rows: [p] } = await db.query(
     `select p.host_id, p.collected_by, h.name as host_name, p.price_minor, p.currency, p.guest_name, p.guest_email, p.sessions, k.name as package_name, e.name as event_name,
-       exists (select 1 from invoices v where v.package_purchase_id = p.id and v.kind = 'invoice') as done
+       exists (select 1 from invoices v where v.package_purchase_id = p.id and v.kind in ('invoice', 'receipt')) as done
      from package_purchases p join packages k on k.id = p.package_id join event_types e on e.id = p.event_type_id join users h on h.id = p.host_id
      where p.id = $1`, [purchaseId]);
   if (!p || p.done || p.currency !== "INR") return null;
@@ -184,7 +222,7 @@ export async function invoiceForPurchase(db: Db, purchaseId: string, now: Date):
 export async function invoiceForMembershipGrant(db: Db, grantId: string, now: Date): Promise<string | null> {
   const { rows: [g] } = await db.query(
     `select g.host_id, g.amount_minor, g.credits, g.period_start, g.period_end, m.id as membership_id, m.guest_name, m.guest_email, p.name as plan_name,
-       exists (select 1 from invoices v where v.membership_grant_id = g.id and v.kind = 'invoice') as done
+       exists (select 1 from invoices v where v.membership_grant_id = g.id and v.kind in ('invoice', 'receipt')) as done
      from membership_grants g join memberships m on m.id = g.membership_id join membership_plans p on p.id = m.plan_id where g.id = $1`, [grantId]);
   if (!g || g.done) return null;
   return issue(db, {
@@ -196,32 +234,77 @@ export async function invoiceForMembershipGrant(db: Db, grantId: string, now: Da
 }
 
 /**
- * A credit note reversing a refunded payment's invoice (CGST Act s.34), numbered in its own series. Without `amountMinor`,
- * or for the whole invoice, it uses the invoice's own figures and supplier details, so it mirrors exactly what was
- * charged. A partial refund (some weeks of a paid series) gets a note for that amount, its tax split the same way the
- * invoice's was; the notes never add up to more than the invoice. None if the payment had no invoice.
+ * The guest's document for a paid digital product order: the full price they paid, whoever collected it (with a
+ * Route split, Hourhand's commission is between Hourhand and the host, never on the guest's document). None for a free
+ * order or one that came with a session package (that package's own document covers it). At most one per order.
+ */
+export async function invoiceForProductOrder(db: Db, orderId: string, now: Date): Promise<string | null> {
+  if (!UUID.test(orderId)) return null;
+  const { rows: [o] } = await db.query(
+    `select o.host_id, o.price_minor, o.currency, o.buyer_name, o.buyer_email::text as buyer_email, o.idempotency_key, p.title,
+       exists (select 1 from invoices v where v.product_order_id = o.id and v.kind in ('invoice', 'receipt')) as done
+     from product_orders o join digital_products p on p.id = o.product_id where o.id = $1`, [orderId]);
+  if (!o || o.done || o.price_minor <= 0 || o.currency !== "INR" || String(o.idempotency_key).startsWith("package:")) return null;
+  return issue(db, { hostId: o.host_id, totalMinor: o.price_minor, buyerName: o.buyer_name, buyerEmail: o.buyer_email, productOrderId: orderId, description: o.title }, now);
+}
+
+/** The guest's document for a paid cohort place, for the full price. None for a free place. At most one per enrolment. */
+export async function invoiceForCohortEnrolment(db: Db, enrolmentId: string, now: Date): Promise<string | null> {
+  if (!UUID.test(enrolmentId)) return null;
+  const { rows: [e] } = await db.query(
+    `select e.host_id, e.price_minor, e.currency, e.guest_name, e.guest_email::text as guest_email, c.title,
+       exists (select 1 from invoices v where v.cohort_enrolment_id = e.id and v.kind in ('invoice', 'receipt')) as done
+     from cohort_enrolments e join cohorts c on c.id = e.cohort_id where e.id = $1`, [enrolmentId]);
+  if (!e || e.done || e.price_minor <= 0 || e.currency !== "INR") return null;
+  return issue(db, { hostId: e.host_id, totalMinor: e.price_minor, buyerName: e.guest_name, buyerEmail: e.guest_email, cohortEnrolmentId: enrolmentId, description: `Cohort: ${e.title}` }, now);
+}
+
+/**
+ * A credit note reversing a refunded payment's invoice (CGST Act s.34), numbered in its own series; for a receipt, a
+ * refund receipt. Without `amountMinor`, or for the whole document, it uses the original's own figures and supplier
+ * details, so it mirrors exactly what was charged. A partial refund (some weeks of a paid series) gets a note for that
+ * amount, its tax split the same way the invoice's was; the notes never add up to more than the original. None if the
+ * payment had no document.
  */
 export async function creditNoteForRefund(db: Db, paymentId: string, now: Date, amountMinor?: number): Promise<string | null> {
+  return reverse(db, "payment_id", paymentId, now, amountMinor);
+}
+
+/** The credit note or refund receipt for a refunded digital product order: always the whole price. */
+export async function creditNoteForProductOrder(db: Db, orderId: string, now: Date): Promise<string | null> {
+  return UUID.test(orderId) ? reverse(db, "product_order_id", orderId, now) : null;
+}
+
+/** The credit note or refund receipt for a refunded cohort place: always the whole price. */
+export async function creditNoteForCohortEnrolment(db: Db, enrolmentId: string, now: Date): Promise<string | null> {
+  return UUID.test(enrolmentId) ? reverse(db, "cohort_enrolment_id", enrolmentId, now) : null;
+}
+
+async function reverse(db: Db, column: "payment_id" | "product_order_id" | "cohort_enrolment_id", sourceId: string, now: Date, amountMinor?: number): Promise<string | null> {
   const { rows: [v] } = await db.query(
     `select v.*, coalesce((select sum(c.total_minor) from invoices c where c.original_invoice_id = v.id), 0)::int as credited
-     from invoices v where v.payment_id = $1 and v.kind = 'invoice' for update of v`, [paymentId]);
+     from invoices v where v.${column} = $1 and v.kind in ('invoice', 'receipt') for update of v`, [sourceId]);
   if (!v) return null;
   const left = v.total_minor - v.credited;
   const total = Math.min(amountMinor ?? left, left);
   if (total <= 0) return null;
+  const receipt = v.kind === "receipt";
+  const kind: DocKind = receipt ? "refund_receipt" : "credit_note";
   const split = total === v.total_minor
     ? { taxableMinor: v.taxable_minor, cgstMinor: v.cgst_minor, sgstMinor: v.sgst_minor, igstMinor: v.igst_minor, totalMinor: v.total_minor }
-    : splitInclusive(total, v.rate_bp, v.igst_minor > 0);
+    : receipt ? { taxableMinor: total, cgstMinor: 0, sgstMinor: 0, igstMinor: 0, totalMinor: total }
+      : splitInclusive(total, v.rate_bp, v.igst_minor > 0);
   const fy = financialYear(now);
-  const seq = await nextSeq(db, v.host_id, "credit_note", fy);
-  const prefix = String(v.number).split("/")[0].slice(0, 2);
+  const seq = await nextSeq(db, v.host_id, kind, fy);
+  const number = receipt ? receiptNumber("refund_receipt", fy, seq) : `CN${String(v.number).split("/")[0].slice(0, 2)}/${fy}/${String(seq).padStart(6, "0")}`;
   const { rows: [c] } = await db.query(
-    `insert into invoices (host_id, kind, number, fy, seq, issued_at, payment_id, original_invoice_id, buyer_name, buyer_email, supplier, place_of_supply,
-       description, sac, rate_bp, taxable_minor, cgst_minor, sgst_minor, igst_minor, total_minor, gross_minor, discount_minor, discount_label)
-     values ($1, 'credit_note', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22) returning id`,
-    [v.host_id, `CN${prefix}/${fy}/${String(seq).padStart(6, "0")}`, fy, seq, now, paymentId, v.id, v.buyer_name, v.buyer_email, JSON.stringify(v.supplier),
-      v.place_of_supply, `${total === v.total_minor ? "Refund" : "Part refund"} of ${v.description}`, v.sac, v.rate_bp, split.taxableMinor, split.cgstMinor, split.sgstMinor, split.igstMinor, split.totalMinor,
-      ...creditDiscount(v, total)]);
+    `insert into invoices (host_id, kind, number, fy, seq, issued_at, payment_id, package_purchase_id, membership_grant_id, product_order_id, cohort_enrolment_id,
+       original_invoice_id, buyer_name, buyer_email, supplier, place_of_supply, description, sac, rate_bp, taxable_minor, cgst_minor, sgst_minor, igst_minor, total_minor,
+       gross_minor, discount_minor, discount_label)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27) returning id`,
+    [v.host_id, kind, number, fy, seq, now, v.payment_id, v.package_purchase_id, v.membership_grant_id, v.product_order_id, v.cohort_enrolment_id,
+      v.id, v.buyer_name, v.buyer_email, JSON.stringify(v.supplier), v.place_of_supply, `${total === v.total_minor ? "Refund" : "Part refund"} of ${v.description}`,
+      v.sac, v.rate_bp, split.taxableMinor, split.cgstMinor, split.sgstMinor, split.igstMinor, split.totalMinor, ...creditDiscount(v, total)]);
   await queueInvoiceEmail(db, v.host_id, c.id, v.buyer_email, now);
   return c.id as string;
 }
@@ -266,14 +349,14 @@ const istDate = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().
 /** "29 Karnataka". */
 export const stateLabel = (code: string) => `${code} ${GST_STATES[code] ?? ""}`.trim();
 
-/** One CSV row per document, for the host's accountant (GSTR-1 preparation). Credit notes carry negative amounts. */
+/** One CSV row per GST document, for the host's accountant (GSTR-1 preparation). Credit notes carry negative amounts; receipts are left out. */
 export function invoicesCsv(invoices: Invoice[]): string {
   const rupees = (minor: number, sign: number) => ((sign * minor) / 100).toFixed(2);
   const cell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   // Text a guest typed must never run as a spreadsheet formula when the accountant opens the file.
   const text = (v: string) => cell(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
   const head = ["Type", "Number", "Date", "Original invoice", "Buyer", "Buyer email", "Place of supply", "SAC", "Rate %", "Taxable value", "CGST", "SGST", "IGST", "Total"];
-  const rows = invoices.map((v) => {
+  const rows = invoices.filter((v) => !isReceipt(v.kind)).map((v) => {
     const sign = v.kind === "credit_note" ? -1 : 1;
     return [
       ...[v.kind === "invoice" ? "Invoice" : "Credit note", v.number, istDate(v.issuedAt), v.originalNumber ?? "", v.buyerName, v.buyerEmail, stateLabel(v.placeOfSupply), v.sac].map(text),

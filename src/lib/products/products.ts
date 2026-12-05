@@ -8,6 +8,7 @@ import type { HostRazorpayAuth } from "../payments/host-razorpay";
 import { collectionTerms } from "../payments/platform";
 import type { RazorpayOrders, RazorpayPayment } from "../payments/razorpay-orders";
 import { queueSaleWebhook } from "../webhooks/webhooks";
+import { creditNoteForProductOrder, invoiceForProductOrder } from "../gst/invoices";
 
 // Digital products (B20, like Topmate's). A host sells a file (kept in the database, like profile photos) or a link
 // shown after payment. Guests buy at /<slug>/shop/<product>, pay the host's Razorpay (or Hourhand's, B18) or get it
@@ -270,6 +271,8 @@ async function markPaid(client: Db, id: string, now: Date, paid: { paymentId: st
   if (!o) return false;
   await notify(client, o, "product_receipt_buyer", o.buyer_email, now);
   await notify(client, o, "product_sale_host", o.host_email, now);
+  // The buyer's tax invoice (a GST-registered host) or receipt, for the full price.
+  await invoiceForProductOrder(client, o.id, now);
   await queueSaleWebhook(client, o.host_id, "product.sold", o.id, {
     order_id: o.id, product_id: o.product_id, product_title: o.product_title, buyer_name: o.buyer_name, buyer_email: o.buyer_email,
     price_minor: o.price_minor, currency: o.currency, paid_at: now.toISOString(),
@@ -407,7 +410,11 @@ export async function runProductJobs(deps: PaymentCheckDeps & { pool: pg.Pool },
         // Never refund twice: a refund that went through before we could record it is found and recorded.
         const earlier = (await orders.listRefunds(r.provider_payment_id)).filter((x) => x.status !== "failed");
         const refund = earlier[0] ?? await orders.refund(r.provider_payment_id, { receipt: `p-${r.id}`, notes: { product_order_id: r.id }, ...(r.transfer_account ? { reverseAll: true } : {}) });
-        await pool.query("update product_orders set status = 'refunded', refund_id = $2, last_error = null, updated_at = $3 where id = $1 and status = 'refund_pending'", [r.id, refund.id, now]);
+        await inTx(pool, async (client) => {
+          const { rowCount } = await client.query("update product_orders set status = 'refunded', refund_id = $2, last_error = null, updated_at = $3 where id = $1 and status = 'refund_pending'", [r.id, refund.id, now]);
+          // The money is back with the buyer: their invoice or receipt is reversed.
+          if (rowCount) await creditNoteForProductOrder(client, r.id, now);
+        });
         result.refunded += 1;
         continue;
       }

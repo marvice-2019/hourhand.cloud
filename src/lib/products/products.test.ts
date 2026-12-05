@@ -169,6 +169,9 @@ describe.skipIf(!BASE)("digital products (Postgres)", () => {
     expect(await orderByToken(pool, started.token)).toMatchObject({ status: "paid", linkUrl: "https://example.com/t" });
 
     const order = (await listOrders(pool, priya.id)).find((o) => o.productId === p.id)!;
+    // Priya has no GST details here, so the buyer gets a plain receipt for the price, emailed with the order.
+    const docs = async () => (await pool.query("select kind, number, total_minor, cgst_minor, sgst_minor, igst_minor, original_invoice_id from invoices where product_order_id = $1 order by created_at", [order.id])).rows;
+    expect(await docs()).toMatchObject([{ kind: "receipt", number: expect.stringMatching(/^R\/\d{4}\/\d{6}$/), total_minor: 19_900, cgst_minor: 0, sgst_minor: 0, igst_minor: 0 }]);
     expect(await refundOrder(pool, arun.id, order.id, new Date())).toBe("not_found");
     expect(await refundOrder(pool, priya.id, order.id, new Date())).toBe("refunding");
     expect(await refundOrder(pool, priya.id, order.id, new Date())).toBe("not_refundable");
@@ -180,6 +183,11 @@ describe.skipIf(!BASE)("digital products (Postgres)", () => {
     expect(fake.state.refunds).toHaveLength(1);
     expect(await orderByToken(pool, started.token)).toMatchObject({ status: "refunded" });
     expect(await notes("product_refund_buyer")).toHaveLength(1);
+    // The refund reverses the receipt, once.
+    const [receipt, refund] = await docs();
+    expect(refund).toMatchObject({ kind: "refund_receipt", number: expect.stringMatching(/^RR\/\d{4}\/\d{6}$/), total_minor: 19_900 });
+    expect(refund.original_invoice_id).toBeTruthy();
+    expect(receipt.kind).toBe("receipt");
   });
 
   it("settles a paid checkout the buyer closed, and fails one never paid after a day", async () => {

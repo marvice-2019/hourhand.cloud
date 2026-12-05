@@ -143,7 +143,9 @@ describe.skipIf(!BASE)("session packages (Postgres)", () => {
     const p = (await purchaseByToken(pool, token))!;
     const { rows: states } = await pool.query("select kind, status, last_error from notifications where dedupe_key like $1", [`purchase:${p.id}:%`]);
     expect(states).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "package_guest", status: "sent" })]));
-    const toBuyer = sent.find((m) => m.to === p.guestEmail)!;
+    // The buyer also gets their receipt (Priya has no GST details here) in a mail of its own.
+    expect(sent.some((m) => m.to === p.guestEmail && m.subject.startsWith("Receipt R/"))).toBe(true);
+    const toBuyer = sent.find((m) => m.to === p.guestEmail && !m.subject.startsWith("Receipt"))!;
     expect(toBuyer.subject).toBe(`Your 3 sessions with ${priya.name}`);
     expect(toBuyer.text).toContain(`https://hourhand.test/p/${token}`);
     const toHost = sent.find((m) => m.to === priya.email && m.subject.startsWith("Package sold"))!;

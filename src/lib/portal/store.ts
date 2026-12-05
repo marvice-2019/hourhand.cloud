@@ -133,9 +133,9 @@ export async function clientPurchases(db: Db, hostId: string, email: string): Pr
   }));
 }
 
-export interface PortalInvoice { id: string; kind: "invoice" | "credit_note"; number: string; token: string; issuedAt: Date; description: string; totalMinor: number }
+export interface PortalInvoice { id: string; kind: "invoice" | "credit_note" | "receipt" | "refund_receipt"; number: string; token: string; issuedAt: Date; description: string; totalMinor: number }
 
-/** The GST invoices and credit notes this host issued to this email, newest first. */
+/** The invoices, credit notes and receipts this host issued to this email, newest first. */
 export async function clientInvoices(db: Db, hostId: string, email: string): Promise<PortalInvoice[]> {
   if (!ok(hostId, email)) return [];
   const { rows } = await db.query(

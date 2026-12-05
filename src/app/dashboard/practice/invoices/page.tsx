@@ -5,6 +5,7 @@ import { authEnabled } from "@/lib/auth/auth";
 import { requireOwnAccount } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/billing/plans";
 import { listPracticeInvoices } from "@/lib/clinic/invoices";
+import { isReversal } from "@/lib/gst/invoices";
 import { practiceContext } from "@/lib/clinic/practices";
 import { allowed } from "@/lib/clinic/roles";
 import { getPool } from "@/lib/data/pg-store";
@@ -35,7 +36,7 @@ export default async function PracticeInvoicesPage() {
               <span className="text-text">{formatDate(v.issuedAt, user.timezone)}</span>
               <span className="text-text">{v.buyerName}</span>
               <span className="text-text-muted">{v.description}</span>
-              <span className="text-text">{v.kind === "credit_note" ? "−" : ""}{formatMoney(v.totalMinor, "INR")}</span>
+              <span className="text-text">{isReversal(v.kind) ? "−" : ""}{formatMoney(v.totalMinor, "INR")}</span>
             </li>
           ))}
         </ul>

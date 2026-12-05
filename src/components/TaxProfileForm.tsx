@@ -9,7 +9,7 @@ import { focusRing } from "./ui/focus";
 
 const idle: TaxFormState = { status: "idle" };
 
-export function TaxProfileForm({ saved }: { saved: { legalName: string; address: string; gstin: string; sac: string; rateBp: number; invoicePrefix: string } | null }) {
+export function TaxProfileForm({ saved, checksRegistry = false }: { saved: { legalName: string; address: string; gstin: string; sac: string; rateBp: number; invoicePrefix: string } | null; checksRegistry?: boolean }) {
   const { t } = useHostI18n();
   const [state, action, pending] = useActionState(saveTaxProfileAction, idle);
   const errors = state.status === "error" ? state.errors : {};
@@ -40,7 +40,9 @@ export function TaxProfileForm({ saved }: { saved: { legalName: string; address:
         <p className="mt-1 text-sm text-text-muted">{t("invoices.prefixHint")}</p>
       </div>
       {errors.form && <p className="text-danger" role="alert">{errors.form}</p>}
+      {checksRegistry && <p className="text-sm text-text-muted">{t("invoices.registryChecked")}</p>}
       {state.status === "saved" && <p className="text-success" role="status">{t("invoices.saved")}</p>}
+      {state.status === "saved" && state.notice && <p className="text-text" role="status">{t(state.notice === "address_differs" ? "invoices.registryAddressDiffers" : "invoices.registryUnreachable")}</p>}
       {state.status === "removed" && <p className="text-text" role="status">{t("invoices.removed")}</p>}
       <div className="flex flex-wrap gap-3">
         <Button type="submit" loading={pending}>{t("invoices.save")}</Button>

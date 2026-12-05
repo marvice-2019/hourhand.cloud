@@ -16,7 +16,7 @@ Sell a file, like a PDF guide or a template, or a private link that buyers see o
 - You can have up to 20 products.
 - A product with a price can show a struck-through original price and how many people bought it. See [Sale prices and sales counts](/help/selling/sale-prices).
 - A product can be the recording of one of your events, offered on that event's booking page. See [Sell a session recording](/help/selling/recordings).
-- Product sales show in **Earnings** under **Questions, products & cohorts**. They don't get GST invoices.
+- Product sales show in **Earnings** under **Questions, products & cohorts**. The buyer gets a GST invoice if you've added [GST details](/help/payments/invoices-gst), or a receipt if not, for the full price they paid.
 
 ## Add a product
 1. Open [Products](/dashboard/products) in the dashboard menu.

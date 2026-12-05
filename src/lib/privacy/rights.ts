@@ -165,7 +165,7 @@ ${x.followUpOptOutAt ? `<p>Asked for no more follow-up emails on ${esc(x.followU
     `<h2>Payments</h2>${table(["Booking", "Kind", "Amount", "Status", "Refunded", "Paid at"], x.payments.map((p) => [p.bookingId, p.kind, money(p.amountMinor, p.currency), p.status, money(p.refundedMinor, p.currency), p.paidAt ?? ""]))}`,
     `<h2>Session packages</h2>${table(["Package", "Sessions", "Price", "Status", "Paid at", "Valid until"], x.packagePurchases.map((k) => [k.package, k.sessions, money(k.priceMinor, k.currency), k.status, k.paidAt ?? "", k.expiresAt ?? ""]))}`,
     `<h2>Memberships</h2>${table(["Plan", "Each month", "Status", "Joined", "Paid until", "Paid months"], x.memberships.map((m) => [m.plan, `${m.sessionsPerMonth} sessions, ${money(m.priceMinor, m.currency)}`, m.cancelAtPeriodEnd && !m.endedAt ? "cancelling" : m.status, m.joinedAt, m.paidThrough ?? "", m.charges.length]))}`,
-    `<h2>GST invoices and credit notes</h2>${table(["Number", "Kind", "Issued", "Buyer", "Description", "Total"], x.invoices.map((v) => [v.number, v.kind, v.issuedAt, v.buyerName, v.description, money(v.totalMinor, "INR")]))}`,
+    `<h2>Invoices, credit notes and receipts</h2>${table(["Number", "Kind", "Issued", "Buyer", "Description", "Total"], x.invoices.map((v) => [v.number, v.kind, v.issuedAt, v.buyerName, v.description, money(v.totalMinor, "INR")]))}`,
     `<h2>Consent log</h2>${table(["Recorded (UTC)", "Purpose", "Agreed", "Words shown", "Notice version", "Channel", "Language"], x.consentLog.map((c) => [c.recordedAt, c.purpose, c.granted ? "yes" : "no", c.statement, c.noticeVersion, c.channel, c.locale]))}`,
     `<h2>Waitlist</h2>${table(["Event", "Day", "Joined"], x.waitlist.map((w) => [w.eventType, w.day, w.joinedAt]))}`,
     `<h2>Requests about this data</h2>${table(["Kind", "Status", "Requested", "Due", "Resolved"], x.dataRequests.map((r) => [r.kind, r.status, r.requestedAt, r.dueAt, r.resolvedAt ?? ""]))}`,
@@ -274,11 +274,12 @@ export async function eraseClient(pool: Pick<pg.Pool, "connect">, hostId: string
       `update memberships set guest_name = $3, guest_email = $4, guest_phone = null, token = 'm' || encode(gen_random_bytes(24), 'hex'), short_url = null, updated_at = $5
        where host_id = $1 and guest_email = $2`, [hostId, email, ERASED_NAME, placeholder, now]);
 
-    // Invoices: the legally required particulars stay; the email always goes, the name below the threshold.
+    // Invoices: the legally required particulars stay; the email always goes, the name below the threshold. A plain
+    // receipt isn't a GST document, so its name always goes.
     const { rows: invoices } = await client.query(
       `update invoices set buyer_email = $3, token = encode(gen_random_bytes(24), 'hex'),
-         buyer_name = case when taxable_minor >= $5 then buyer_name else $4 end
-       where host_id = $1 and buyer_email = $2 returning id, taxable_minor >= $5 as kept_name`, [hostId, email, placeholder, ERASED_NAME, INVOICE_NAME_THRESHOLD_MINOR]);
+         buyer_name = case when kind in ('invoice', 'credit_note') and taxable_minor >= $5 then buyer_name else $4 end
+       where host_id = $1 and buyer_email = $2 returning id, kind in ('invoice', 'credit_note') and taxable_minor >= $5 as kept_name`, [hostId, email, placeholder, ERASED_NAME, INVOICE_NAME_THRESHOLD_MINOR]);
     for (const v of invoices) {
       await client.query("insert into invoice_redactions (invoice_id, erasure_id, fields, redacted_at) values ($1, $2, $3, $4)",
         [v.id, erasureId, v.kept_name ? ["buyer_email", "token"] : ["buyer_name", "buyer_email", "token"], now]);

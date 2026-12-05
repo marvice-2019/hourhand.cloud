@@ -77,6 +77,7 @@ Generate the two random values on your own machine with `openssl rand -hex 32` (
 | `SUPER_ADMIN_EMAILS` | comma-separated emails of Hourhand's owners, e.g. `you@marvice.in` | for the staff area at /admin. These accounts are super admins and can't be removed from the app; they add other staff at /admin/staff |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from Google Cloud | for Google sign-in and calendars |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | from Razorpay (test first) | for paid plans |
+| `GSTIN_LOOKUP_PROVIDER` | a GST API provider (GSP), once one is chosen | optional: blank checks the GSTIN format only |
 | `RAZORPAY_PLAN_SOLO_MONTH`, `_SOLO_YEAR`, `_DUO_MONTH`, `_DUO_YEAR` | the 4 Plan ids | for paid plans |
 | `STRIPE_SECRET_KEY`, `STRIPE_CONNECT_WEBHOOK_SECRET` | from Stripe (sandbox first), Runtime only | for hosts outside India taking payments through Stripe Connect. Both are needed; without them the Stripe option on Integrations says "not set up on this server" |
 | other `STRIPE_*` | only if you get Stripe for Hourhand plans (see backend.md) | no |

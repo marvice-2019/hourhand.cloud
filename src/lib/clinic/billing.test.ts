@@ -216,8 +216,9 @@ describe.skipIf(!BASE)("Clinic subscription, payments and invoices (Postgres)", 
     expect(i1.supplier.gstin).toBe("29ABCDE1234F1Z5");
     expect(i1.description).toContain("with Dr Kavya");
 
-    // Dr Arjun left: his new sales are his own. (No tax profile of his own, so no invoice.)
-    expect(await invoiceForPayment(pool, await pay(dr2, "s-arjun", "a1@c.test"), now)).toBeNull();
+    // Dr Arjun left: his new sales are his own. (No tax profile of his own, so a plain receipt in his own name.)
+    const own = (await invoiceById(pool, (await invoiceForPayment(pool, await pay(dr2, "s-arjun", "a1@c.test"), now))!))!;
+    expect(own).toMatchObject({ kind: "receipt", hostId: dr2.id });
     // A refund reverses the practice's invoice in the practice's credit-note series.
     const cn = (await invoiceById(pool, (await creditNoteForRefund(pool, (await pool.query("select payment_id from invoices where id = $1", [i1.id])).rows[0].payment_id, now))!))!;
     expect(cn.number).toBe("CNMC/2627/000001");

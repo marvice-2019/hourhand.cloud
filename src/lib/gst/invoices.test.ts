@@ -11,7 +11,7 @@ import { confirmPayment, processRefunds, startPaidBooking } from "../payments/bo
 import { keyPairAuth } from "../payments/host-razorpay";
 import { razorpayOrders } from "../payments/razorpay-orders";
 import { gstinCheckChar } from "./gst";
-import { invoiceByToken, invoicesCsv, listInvoices, saveTaxProfile, validateTaxProfile, type Invoice } from "./invoices";
+import { creditNoteForProductOrder, invoiceByToken, invoiceForCohortEnrolment, invoiceForProductOrder, invoicesCsv, listInvoices, saveTaxProfile, validateTaxProfile, type Invoice } from "./invoices";
 import { purgeClosedAccounts } from "../data/account-lifecycle";
 
 const BASE = process.env.TEST_DATABASE_URL;
@@ -78,6 +78,10 @@ describe("CSV export", () => {
     expect(row).toContain(`"'=HYPERLINK(""http://x"",""Refund"")"`);
     expect(row).toContain(",'+cmd@example.in,");
     expect(row).toContain(",2027-04-01,"); // 00:30 IST on 1 April, though still 31 March in UTC
+  });
+  it("leaves receipts out: they aren't GST documents", () => {
+    const csv = invoicesCsv([doc({}), doc({ kind: "receipt", number: "R/2627/000001", rateBp: 0, sac: "", taxableMinor: 49_900, cgstMinor: 0, sgstMinor: 0 }), doc({ kind: "refund_receipt", number: "RR/2627/000001" })]);
+    expect(csv.trim().split("\r\n").map((l) => l.split(",")[1])).toEqual(["Number", "PRS/2627/000001"]);
   });
 });
 
@@ -164,12 +168,49 @@ describe.skipIf(!BASE)("GST invoices (Postgres)", () => {
     expect(await invoiceOf(paymentId)).toHaveLength(2);
   });
 
-  it("no invoice for a deposit, or for a host without GST details", async () => {
+  it("no document for a deposit; a host without GST details gives a plain receipt, and a refund receipt for a refund", async () => {
     const deposit = await paidBooking(priya, coachingId, fakeRazorpay(), "deposit", 20_000);
     expect(await invoiceOf(deposit.paymentId)).toEqual([]);
     const arunEvent = (await store.listEventTypes(arun.id))[0].id;
     const unregistered = await paidBooking(arun, arunEvent);
-    expect(await invoiceOf(unregistered.paymentId)).toEqual([]);
+    const [r] = await invoiceOf(unregistered.paymentId);
+    expect(r).toMatchObject({ kind: "receipt", sac: "", rate_bp: 0, place_of_supply: "", total_minor: 49_900, taxable_minor: 49_900, cgst_minor: 0, sgst_minor: 0, igst_minor: 0 });
+    expect(r.number).toMatch(/^R\/\d{4}\/000001$/);
+    expect(r.supplier).toEqual({ legalName: arun.name, address: "", gstin: "", stateCode: "" });
+    expect((await pool.query("select recipient from notifications where dedupe_key = $1", [`invoice:${r.id}`])).rows).toEqual([{ recipient: guest.email }]);
+    expect((await invoiceByToken(pool, r.token))!.kind).toBe("receipt");
+    await store.cancelBooking(arun.id, unregistered.booking.id, "guest");
+    await processRefunds({ pool, authFor: async () => auth, ordersFor: () => unregistered.fake.orders }, new Date());
+    const refund = (await invoiceOf(unregistered.paymentId)).find((d) => d.kind === "refund_receipt")!;
+    expect(refund).toMatchObject({ original_invoice_id: r.id, total_minor: 49_900, cgst_minor: 0 });
+    expect(refund.number).toMatch(/^RR\/\d{4}\/000001$/);
+  });
+
+  it("a GST host's digital product order gets a tax invoice for the full price, even when split with Hourhand, and a credit note when refunded", async () => {
+    const { rows: [p] } = await pool.query(
+      "insert into digital_products (host_id, slug, title, price_minor, delivery, link_url, active) values ($1, 'gst-guide', 'Interview guide', 800000, 'link', 'https://example.com/g', true) returning id", [priya.id]);
+    const order = async (key: string, price = 800_000) => (await pool.query(
+      `insert into product_orders (host_id, product_id, idempotency_key, buyer_name, buyer_email, price_minor, currency, status, collected_via, transfer_account, commission_minor, commission_gst_minor)
+       values ($1, $2, $3, 'Meera', 'meera@example.in', $4, 'INR', 'paid', 'platform', 'acc_Host1234', 69500, 12510) returning id`, [priya.id, p.id, key, price])).rows[0].id as string;
+    const split = await order("gst-split-1");
+    const v = await invoiceForProductOrder(pool, split, new Date());
+    const { rows: [doc] } = await pool.query("select * from invoices where id = $1", [v]);
+    expect(doc).toMatchObject({ kind: "invoice", total_minor: 800_000, description: "Interview guide", buyer_email: "meera@example.in", sac: "999293" });
+    expect(doc.cgst_minor + doc.sgst_minor + doc.taxable_minor).toBe(800_000);
+    expect(await invoiceForProductOrder(pool, split, new Date())).toBeNull(); // at most one
+    const c = await creditNoteForProductOrder(pool, split, new Date());
+    expect((await pool.query("select kind, total_minor, original_invoice_id from invoices where id = $1", [c])).rows[0]).toEqual({ kind: "credit_note", total_minor: 800_000, original_invoice_id: v });
+    // A product that came with a session package, and a free one, get nothing of their own.
+    expect(await invoiceForProductOrder(pool, await order("package:abc"), new Date())).toBeNull();
+    expect(await invoiceForProductOrder(pool, await order("gst-free", 0), new Date())).toBeNull();
+  });
+
+  it("a GST host's cohort place gets a tax invoice", async () => {
+    const { rows: [c] } = await pool.query("insert into cohorts (host_id, slug, title, price_minor, seat_limit, duration_minutes) values ($1, 'gst-cohort', 'Sprint', 49900, 10, 60) returning id", [priya.id]);
+    const { rows: [e] } = await pool.query(
+      "insert into cohort_enrolments (cohort_id, host_id, idempotency_key, guest_name, guest_email, price_minor, status) values ($1, $2, 'gst-e1', 'Ravi', 'ravi@example.in', 49900, 'paid') returning id", [c.id, priya.id]);
+    const v = await invoiceForCohortEnrolment(pool, e.id, new Date());
+    expect((await pool.query("select kind, total_minor, description from invoices where id = $1", [v])).rows[0]).toEqual({ kind: "invoice", total_minor: 49_900, description: "Cohort: Sprint" });
   });
 
   it("a paid session package gets an invoice too", async () => {
